@@ -1,0 +1,73 @@
+# Máquina de estados de la conversación
+
+La conversación del bot deberá implementarse mediante una Máquina de Estados Finitos (Finite State Machine - FSM).
+
+Cada usuario tendrá un estado de conversación almacenado en la base de datos, lo que permitirá que el backend siempre conozca qué información está esperando recibir.
+
+No se utilizará Inteligencia Artificial para interpretar el flujo. La conversación será completamente guiada mediante estados y transiciones predefinidas.
+
+## Principios de funcionamiento
+
+* Cada mensaje recibido será procesado según el estado actual del usuario.
+* Cada estado tendrá un único propósito: solicitar un dato específico.
+* Una vez validada la respuesta, el backend almacenará la información correspondiente y avanzará automáticamente al siguiente estado.
+* Si el usuario abandona la conversación, el estado quedará almacenado para poder continuar posteriormente desde el mismo punto.
+* El flujo de conversación debe ser fácilmente modificable sin necesidad de reescribir la lógica completa del sistema.
+
+## Flujo inicial de la conversación
+
+Si el usuario no existe en el sistema:
+
+1. Solicitar nombre.
+2. Solicitar cargo.
+
+Estos datos quedarán asociados al número de WhatsApp y podrán reutilizarse en futuros reportes.
+
+En reportes posteriores únicamente se solicitará el servicio o área, ya que este puede cambiar entre turnos.
+
+## Flujo de creación de un ticket
+
+El orden inicial de la conversación será:
+
+1. Servicio o área.
+2. Tipo o nombre del equipo.
+3. Ubicación del equipo.
+4. Descripción breve de la falla.
+5. Solicitar fotografía (opcional).
+6. Impacto clínico (prioridad de 1 a 5).
+7. Estado operativo.
+8. ¿Hubo incidencia con el paciente?
+9. ¿Hubo incidencia con personal asistencial?
+10. Mostrar un resumen del reporte y solicitar confirmación.
+
+El ticket solo deberá crearse después de que el usuario confirme la información.
+
+## Estados iniciales propuestos
+
+* IDLE
+* REGISTER_NAME
+* REGISTER_ROLE
+* WAITING_SERVICE
+* WAITING_EQUIPMENT
+* WAITING_LOCATION
+* WAITING_DESCRIPTION
+* WAITING_PHOTO
+* WAITING_IMPACT
+* WAITING_OPERATIONAL_STATUS
+* WAITING_PATIENT_INCIDENT
+* WAITING_STAFF_INCIDENT
+* WAITING_CONFIRMATION
+* TICKET_CREATED
+
+## Diseño recomendado
+
+La conversación no debe implementarse mediante una larga cadena de `if/elif`.
+
+Cada estado debe representarse como un componente independiente encargado de:
+
+* validar la respuesta recibida;
+* almacenar el dato correspondiente;
+* determinar el siguiente estado;
+* generar el siguiente mensaje para el usuario.
+
+Este enfoque facilitará agregar, eliminar o reordenar preguntas en el futuro sin afectar el resto del flujo conversacional.

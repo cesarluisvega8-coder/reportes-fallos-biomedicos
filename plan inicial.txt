@@ -1,0 +1,333 @@
+# Sistema de Gestión de Incidencias Biomédicas mediante WhatsApp
+
+## Objetivo del proyecto
+
+Desarrollar un sistema que permita al personal asistencial reportar incidencias relacionadas con equipos biomédicos mediante una conversación guiada por WhatsApp.
+
+El objetivo principal es facilitar el reporte de fallas eliminando procesos informales como llamadas telefónicas, mensajes desordenados o reportes verbales, capturando únicamente la información que el usuario realmente conoce en ese momento.
+
+Toda la información quedará organizada en un sistema centralizado que permitirá construir un historial de incidencias por equipo, hacer seguimiento a cada ticket y generar indicadores para Ingeniería Biomédica.
+
+Aunque inicialmente el sistema será utilizado durante una prueba piloto en una clínica, la arquitectura debe diseñarse desde el inicio pensando en que posteriormente pueda convertirse en un producto para otras instituciones de salud.
+
+---
+
+# Estrategia de desarrollo
+
+El desarrollo se realizará por fases.
+
+## Fase 1
+
+Durante esta etapa todo el sistema funcionará localmente en mi computador.
+
+Objetivos:
+
+* desarrollar todas las funcionalidades;
+* validar el flujo conversacional;
+* realizar pruebas reales dentro de la clínica;
+* corregir errores;
+* recibir retroalimentación del personal asistencial;
+* validar el modelo de datos.
+
+Una vez el sistema sea estable se realizará la migración del backend a un servidor, manteniendo la misma arquitectura y la misma base de datos.
+
+---
+
+# Estado actual
+
+Ya fueron realizados los pasos necesarios para acceder a la API de WhatsApp Business Cloud de Meta.
+
+Actualmente ya se dispone de:
+
+* Token de acceso.
+* Phone Number ID.
+* Configuración de Webhooks.
+* Credenciales necesarias.
+* Pruebas exitosas de envío y recepción de mensajes utilizando el número de prueba proporcionado por Meta.
+
+Estas pruebas fueron realizadas mediante n8n únicamente para validar la integración con la API.
+
+La implementación definitiva deberá desarrollarse completamente mediante código propio reutilizando dichas credenciales.
+
+---
+
+# Filosofía del sistema
+
+El usuario nunca debe sentir que está diligenciando un formulario.
+
+La interacción debe sentirse como una conversación sencilla y natural donde el sistema realiza una pregunta a la vez.
+
+En esta primera versión no se utilizará Inteligencia Artificial para interpretar respuestas.
+
+Toda la conversación será guiada mediante un flujo predefinido.
+
+El objetivo es facilitar el reporte, no automatizar el diagnóstico.
+
+---
+
+# Clasificación de la información
+
+Todos los datos terminarán almacenados dentro del mismo ticket.
+
+Sin embargo, se clasifican según su origen.
+
+## Datos suministrados manualmente
+
+Información ingresada por el usuario durante la conversación.
+
+Campos:
+
+* Nombre del reportante.
+* Cargo.
+* Servicio o área desde donde reporta.
+* Nombre o tipo de equipo.
+* Ubicación del equipo.
+* Descripción breve de la falla.
+* Fotografía.
+* Impacto clínico (prioridad de 1 a 5).
+* Estado operativo:
+
+  * No funciona.
+  * Funciona parcialmente.
+  * Funcionamiento intermitente.
+  * Requiere revisión.
+* ¿Hubo incidencia con el paciente?
+* ¿Hubo incidencia con personal asistencial?
+
+Como optimización, el nombre y el cargo podrán asociarse al número de WhatsApp del usuario para reutilizarse en reportes futuros. El servicio o área siempre se solicitará, ya que puede variar entre turnos.
+
+---
+
+## Datos obtenidos automáticamente
+
+Información generada por el sistema.
+
+Campos:
+
+* Fecha.
+* Hora.
+* Número telefónico del reportante.
+* Identificador interno del ticket.
+* Estado inicial del ticket.
+* Fecha de creación.
+
+---
+
+## Datos obtenidos posteriormente
+
+Información completada por Ingeniería Biomédica durante la revisión del equipo.
+
+Ejemplos:
+
+* Marca.
+* Modelo.
+* Número de serie.
+* Número de inventario.
+* Diagnóstico técnico.
+* Responsable asignado.
+* Acción correctiva.
+* Observaciones.
+* Fecha de cierre.
+* Tiempo de atención.
+
+---
+
+# Arquitectura del sistema
+
+## Principio general
+
+Toda la lógica del sistema estará centralizada en un único backend.
+
+Ninguna interfaz (WhatsApp, Google Sheets o un futuro portal web) accederá directamente a la base de datos.
+
+Toda lectura y escritura deberá realizarse exclusivamente a través del backend.
+
+El backend será el único responsable de aplicar las reglas de negocio, validar la información y mantener la consistencia de los datos.
+
+---
+
+## Arquitectura general
+
+```text
+                    WhatsApp Cloud API
+                            │
+                            ▼
+                     Backend (FastAPI)
+                            │
+      ┌─────────────────────┼─────────────────────┐
+      │                     │                     │
+      ▼                     ▼                     ▼
+ PostgreSQL           Supabase Storage     Google Sheets
+ (Supabase)              (Fotos)       (Panel administrativo)
+```
+
+En el futuro podrá añadirse un portal web sin modificar el backend.
+
+---
+
+# Responsabilidad de cada componente
+
+## WhatsApp
+
+Canal de comunicación con el personal asistencial.
+
+No contiene lógica de negocio.
+
+No almacena información.
+
+---
+
+## Backend
+
+Es el núcleo del sistema.
+
+Responsabilidades:
+
+* gestionar la conversación;
+* mantener el estado de cada conversación;
+* validar respuestas;
+* crear tickets;
+* actualizar tickets;
+* almacenar información;
+* sincronizar Google Sheets;
+* administrar fotografías;
+* aplicar todas las reglas de negocio;
+* exponer una API para futuras interfaces.
+
+Toda modificación de datos deberá realizarse a través del backend.
+
+---
+
+## PostgreSQL (Supabase)
+
+Será la fuente única de verdad (Single Source of Truth).
+
+Toda la información persistente deberá almacenarse aquí.
+
+Google Sheets nunca será la base de datos principal.
+
+---
+
+## Supabase Storage
+
+Almacenará las fotografías enviadas desde WhatsApp.
+
+La base de datos únicamente almacenará la URL correspondiente.
+
+---
+
+## Google Sheets
+
+Funcionará como el primer panel administrativo del sistema.
+
+Permitirá:
+
+* visualizar tickets;
+* cambiar estados;
+* asignar responsables;
+* completar información técnica;
+* consultar reportes;
+* filtrar información;
+* generar indicadores.
+
+Google Sheets no accederá directamente a PostgreSQL.
+
+El backend será el encargado de sincronizar ambos sistemas.
+
+---
+
+# Sincronización con Google Sheets
+
+La sincronización será bidireccional.
+
+## Creación de tickets
+
+Cuando un usuario finalice un reporte:
+
+WhatsApp
+
+↓
+
+Backend
+
+↓
+
+PostgreSQL
+
+↓
+
+Google Sheets
+
+---
+
+## Actualización desde Google Sheets
+
+Google Sheets funcionará como interfaz administrativa.
+
+El backend verificará periódicamente (cada 10 segundos) si existen modificaciones en los campos autorizados.
+
+Si detecta un cambio:
+
+Google Sheets
+
+↓
+
+Backend
+
+↓
+
+Validación
+
+↓
+
+PostgreSQL
+
+De esta forma toda la lógica de negocio permanece centralizada en el backend y Google Sheets actúa únicamente como un cliente administrativo.
+
+---
+
+# Campos editables desde Google Sheets
+
+Durante la primera versión podrán modificarse:
+
+* Estado del ticket.
+* Responsable asignado.
+* Marca.
+* Modelo.
+* Número de serie.
+* Número de inventario.
+* Diagnóstico técnico.
+* Observaciones.
+* Fecha de cierre.
+
+Cualquier modificación deberá ser validada por el backend antes de almacenarse en la base de datos.
+
+---
+
+# Tecnologías
+
+* Backend: FastAPI
+* Lenguaje: Python
+* Base de datos: PostgreSQL (Supabase)
+* Almacenamiento de fotografías: Supabase Storage
+* Canal de comunicación: WhatsApp Cloud API
+* Panel administrativo temporal: Google Sheets
+
+---
+
+# Principios de diseño
+
+* Arquitectura modular.
+* Separación clara entre interfaz, lógica de negocio y persistencia.
+* Bajo acoplamiento entre componentes.
+* PostgreSQL es la única fuente de verdad.
+* Google Sheets es un cliente administrativo temporal.
+* WhatsApp es únicamente un canal de entrada.
+* Todas las interfaces deben comunicarse exclusivamente con el backend.
+* La arquitectura debe permitir incorporar posteriormente un portal web sin modificar la lógica del sistema.
+
+---
+
+# Objetivo final
+
+Construir una primera versión completamente funcional y utilizable dentro de la clínica, que permita validar el flujo de trabajo real y sirva como base para evolucionar posteriormente hacia un sistema completo de gestión de incidencias para Ingeniería Biomédica.

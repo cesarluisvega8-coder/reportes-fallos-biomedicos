@@ -1,0 +1,15 @@
+.env
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+credentials.json
+reportes-fallos-biomedicos-*.json
+URI.txt
+clave db supabase.txt
+claves whatsapp.txt
+.agents/
+skills-lock.json
