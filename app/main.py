@@ -1,3 +1,72 @@
+import sys
+import asyncio
+import logging
+import os
+import signal
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(message)s",
+    handlers=[
+        logging.FileHandler("server.log", encoding="utf-8"),
+        logging.StreamHandler(),
+    ],
+)
+logger = logging.getLogger(__name__)
+
+PID_FILE = "server.pid"
+
+
+def cleanup_old_processes():
+    """Mata procesos viejos de Python que estén usando el puerto 8000."""
+    import subprocess
+
+    current_pid = os.getpid()
+    logger.info(f"PID actual: {current_pid}")
+
+    # Leer PID guardado y matar si sigue vivo
+    if os.path.exists(PID_FILE):
+        with open(PID_FILE, "r") as f:
+            old_pid = int(f.read().strip())
+        if old_pid != current_pid:
+            try:
+                os.kill(old_pid, 0)
+                logger.warning(f"Mataron proceso viejo PID {old_pid}")
+                os.kill(old_pid, signal.SIGTERM)
+            except OSError:
+                pass
+        os.remove(PID_FILE)
+
+    # Buscar procesos python en puerto 8000 y matar los que no somos nosotros
+    try:
+        result = subprocess.run(
+            ["netstat", "-ano"],
+            capture_output=True, text=True, timeout=5
+        )
+        for line in result.stdout.splitlines():
+            if ":8000" in line and "LISTENING" in line:
+                parts = line.split()
+                pid = int(parts[-1])
+                if pid != current_pid:
+                    logger.warning(
+                        f"Mataron proceso PID {pid} que ocupaba puerto 8000"
+                    )
+                    try:
+                        os.kill(pid, signal.SIGTERM)
+                    except OSError:
+                        pass
+    except Exception as e:
+        logger.error(f"Error limpiando procesos: {e}")
+
+    # Guardar nuestro PID
+    with open(PID_FILE, "w") as f:
+        f.write(str(current_pid))
+    logger.info(f"PID {current_pid} guardado en {PID_FILE}")
+
+
+cleanup_old_processes()
+
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from dotenv import load_dotenv
 
@@ -7,10 +76,24 @@ from routes.webhook import router as webhook_router
 from routes.tickets import router as tickets_router
 from routes.health import router as health_router
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    import asyncio
+    from services.sheet_polling import poll_sheet_changes
+    task = asyncio.create_task(poll_sheet_changes())
+    yield
+    task.cancel()
+    # Limpiar PID file al cerrar
+    if os.path.exists(PID_FILE):
+        os.remove(PID_FILE)
+
+
 app = FastAPI(
     title="Sistema de Gestión de Incidencias Biomédicas",
     description="API para reporte de fallas en equipos biomédicos via WhatsApp",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.include_router(webhook_router)

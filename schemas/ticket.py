@@ -13,10 +13,12 @@ class TicketCreate(BaseModel):
     operational_status: str
     patient_incident: str
     staff_incident: str
+    priority: int | None = None
 
 
 class TicketUpdate(BaseModel):
     status: str | None = None
+    priority: int | None = None
     assigned_to: str | None = None
     brand: str | None = None
     model: str | None = None
@@ -38,6 +40,7 @@ class TicketResponse(BaseModel):
     operational_status: str
     patient_incident: str
     staff_incident: str
+    priority: int | None
     status: str
     assigned_to: str | None
     brand: str | None
@@ -47,6 +50,7 @@ class TicketResponse(BaseModel):
     technical_diagnosis: str | None
     observations: str | None
     closed_at: datetime | None
+    response_time: float | None
     created_at: datetime
 
     class Config:

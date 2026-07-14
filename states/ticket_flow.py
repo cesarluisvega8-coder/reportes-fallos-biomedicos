@@ -43,7 +43,7 @@ class WaitingLocationState(ConversationStateBase):
     name = "WAITING_LOCATION"
 
     def get_welcome_message(self, data: dict) -> str:
-        return "¿Dónde se encuentra ubicado el equipo?"
+        return "¿Dónde se encuentra ubicado el equipo? (Camilla 1, Cubiculo 2, etc.)"
 
     def validate_response(self, response: str, data: dict) -> bool | str:
         if len(response.strip()) >= 2:
@@ -81,12 +81,12 @@ class WaitingPhotoState(ConversationStateBase):
     name = "WAITING_PHOTO"
 
     def get_welcome_message(self, data: dict) -> str:
-        return "¿Desea adjuntar una fotografía del equipo? Responda *SI* o *NO*."
+        return "¿Desea adjuntar una fotografía del equipo?"
 
     def validate_response(self, response: str, data: dict) -> bool | str:
         if response.upper() in ["SI", "SÍ", "NO"]:
             return True
-        return "Por favor responda SI o NO."
+        return "Por favor seleccione una opción."
 
     def process_response(self, response: str, data: dict) -> dict:
         data["wants_photo"] = response.upper() in ["SI", "SÍ"]
@@ -96,6 +96,12 @@ class WaitingPhotoState(ConversationStateBase):
         if data.get("wants_photo"):
             return "WAITING_PHOTO_UPLOAD"
         return "WAITING_IMPACT"
+
+    def get_buttons(self, data: dict) -> list[dict] | None:
+        return [
+            {"id": "photo_si", "title": "Sí, adjuntar"},
+            {"id": "photo_no", "title": "No, gracias"},
+        ]
 
 
 class WaitingPhotoUploadState(ConversationStateBase):
@@ -120,19 +126,12 @@ class WaitingImpactState(ConversationStateBase):
     name = "WAITING_IMPACT"
 
     def get_welcome_message(self, data: dict) -> str:
-        return (
-            "Del 1 al 5, ¿cuál es el impacto clínico de esta falla?\n\n"
-            "1 - Sin impacto\n"
-            "2 - Impacto bajo\n"
-            "3 - Impacto moderado\n"
-            "4 - Impacto alto\n"
-            "5 - Impacto crítico"
-        )
+        return "¿Cuál es el impacto clínico de esta falla?"
 
     def validate_response(self, response: str, data: dict) -> bool | str:
         if response.strip() in ["1", "2", "3", "4", "5"]:
             return True
-        return "Por favor seleccione un número del 1 al 5."
+        return "Por favor seleccione una opción."
 
     def process_response(self, response: str, data: dict) -> dict:
         data["clinical_impact"] = int(response.strip())
@@ -141,23 +140,30 @@ class WaitingImpactState(ConversationStateBase):
     def get_next_state(self, data: dict) -> str:
         return "WAITING_OPERATIONAL_STATUS"
 
+    def get_list_options(self, data: dict) -> dict | None:
+        return {
+            "message": "Seleccione el nivel de impacto clínico:",
+            "button": "Ver niveles",
+            "options": [
+                {"id": "impact_1", "title": "1 - Sin impacto", "description": "No afecta la atención al paciente"},
+                {"id": "impact_2", "title": "2 - Impacto bajo", "description": "Mínima afectación, hay alternativa"},
+                {"id": "impact_3", "title": "3 - Impacto moderado", "description": "Afectación parcial del servicio"},
+                {"id": "impact_4", "title": "4 - Impacto alto", "description": "Servicio comprometido"},
+                {"id": "impact_5", "title": "5 - Impacto crítico", "description": "Riesgo directo para pacientes"},
+            ],
+        }
+
 
 class WaitingOperationalStatusState(ConversationStateBase):
     name = "WAITING_OPERATIONAL_STATUS"
 
     def get_welcome_message(self, data: dict) -> str:
-        return (
-            "¿Cuál es el estado operativo del equipo?\n\n"
-            "1 - No funciona\n"
-            "2 - Funciona parcialmente\n"
-            "3 - Funcionamiento intermitente\n"
-            "4 - Requiere revisión"
-        )
+        return "¿Cuál es el estado operativo del equipo?"
 
     def validate_response(self, response: str, data: dict) -> bool | str:
         if response.strip() in ["1", "2", "3", "4"]:
             return True
-        return "Por favor seleccione una opción (1-4)."
+        return "Por favor seleccione una opción."
 
     def process_response(self, response: str, data: dict) -> dict:
         status_map = {
@@ -172,17 +178,29 @@ class WaitingOperationalStatusState(ConversationStateBase):
     def get_next_state(self, data: dict) -> str:
         return "WAITING_PATIENT_INCIDENT"
 
+    def get_list_options(self, data: dict) -> dict | None:
+        return {
+            "message": "Seleccione el estado operativo del equipo:",
+            "button": "Ver estados",
+            "options": [
+                {"id": "op_1", "title": "No funciona", "description": "Completamente inoperativo"},
+                {"id": "op_2", "title": "Funciona parcial", "description": "Cumple funciones limitadas"},
+                {"id": "op_3", "title": "Intermitente", "description": "Funciona de forma irregular"},
+                {"id": "op_4", "title": "Requiere revision", "description": "Necesita mantenimiento"},
+            ],
+        }
+
 
 class WaitingPatientIncidentState(ConversationStateBase):
     name = "WAITING_PATIENT_INCIDENT"
 
     def get_welcome_message(self, data: dict) -> str:
-        return "¿Hubo alguna incidencia con el paciente? Responda *SI* o *NO*."
+        return "¿Hubo alguna incidencia con el paciente?"
 
     def validate_response(self, response: str, data: dict) -> bool | str:
         if response.upper() in ["SI", "SÍ", "NO"]:
             return True
-        return "Por favor responda SI o NO."
+        return "Por favor seleccione una opción."
 
     def process_response(self, response: str, data: dict) -> dict:
         data["patient_incident"] = response.upper() in ["SI", "SÍ"]
@@ -191,17 +209,23 @@ class WaitingPatientIncidentState(ConversationStateBase):
     def get_next_state(self, data: dict) -> str:
         return "WAITING_STAFF_INCIDENT"
 
+    def get_buttons(self, data: dict) -> list[dict] | None:
+        return [
+            {"id": "patient_si", "title": "Sí"},
+            {"id": "patient_no", "title": "No"},
+        ]
+
 
 class WaitingStaffIncidentState(ConversationStateBase):
     name = "WAITING_STAFF_INCIDENT"
 
     def get_welcome_message(self, data: dict) -> str:
-        return "¿Hubo alguna incidencia con el personal asistencial? Responda *SI* o *NO*."
+        return "¿Hubo alguna incidencia con el personal asistencial?"
 
     def validate_response(self, response: str, data: dict) -> bool | str:
         if response.upper() in ["SI", "SÍ", "NO"]:
             return True
-        return "Por favor responda SI o NO."
+        return "Por favor seleccione una opción."
 
     def process_response(self, response: str, data: dict) -> dict:
         data["staff_incident"] = response.upper() in ["SI", "SÍ"]
@@ -209,6 +233,12 @@ class WaitingStaffIncidentState(ConversationStateBase):
 
     def get_next_state(self, data: dict) -> str:
         return "WAITING_CONFIRMATION"
+
+    def get_buttons(self, data: dict) -> list[dict] | None:
+        return [
+            {"id": "staff_si", "title": "Sí"},
+            {"id": "staff_no", "title": "No"},
+        ]
 
 
 class WaitingConfirmationState(ConversationStateBase):
@@ -227,13 +257,13 @@ class WaitingConfirmationState(ConversationStateBase):
             f"🔄 Estado: {data.get('operational_status', 'N/A')}\n"
             f"🏥 Incidencia paciente: {'Sí' if data.get('patient_incident') else 'No'}\n"
             f"👨‍⚕️ Incidencia personal: {'Sí' if data.get('staff_incident') else 'No'}\n\n"
-            "¿Confirmar el reporte? Responda *SI* para enviar o *NO* para cancelar."
+            "¿Confirmar el reporte?"
         )
 
     def validate_response(self, response: str, data: dict) -> bool | str:
         if response.upper() in ["SI", "SÍ", "NO"]:
             return True
-        return "Por favor responda SI o NO."
+        return "Por favor seleccione una opción."
 
     def process_response(self, response: str, data: dict) -> dict:
         data["confirmed"] = response.upper() in ["SI", "SÍ"]
@@ -243,3 +273,9 @@ class WaitingConfirmationState(ConversationStateBase):
         if data.get("confirmed"):
             return "TICKET_CREATED"
         return "IDLE"
+
+    def get_buttons(self, data: dict) -> list[dict] | None:
+        return [
+            {"id": "confirm_si", "title": "Confirmar"},
+            {"id": "confirm_no", "title": "Cancelar"},
+        ]

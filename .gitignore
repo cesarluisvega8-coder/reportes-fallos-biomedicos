@@ -13,3 +13,6 @@ clave db supabase.txt
 claves whatsapp.txt
 .agents/
 skills-lock.json
+server.pid
+server.log
+tunnel.log

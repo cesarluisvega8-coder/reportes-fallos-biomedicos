@@ -22,6 +22,71 @@ async def send_text_message(phone_number: str, message: str) -> dict:
         return response.json()
 
 
+async def send_reply_buttons(
+    phone_number: str, message: str, buttons: list[dict]
+) -> dict:
+    """Send a message with up to 3 reply buttons.
+    buttons: [{"id": "btn_id", "title": "Button Text"}, ...]
+    """
+    formatted_buttons = [
+        {"type": "reply", "reply": {"id": b["id"], "title": b["title"]}}
+        for b in buttons[:3]
+    ]
+    async with httpx.AsyncClient() as client:
+        response = await client.post(
+            f"{BASE_URL}/messages",
+            headers={
+                "Authorization": f"Bearer {settings.whatsapp_token}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "messaging_product": "whatsapp",
+                "to": phone_number,
+                "type": "interactive",
+                "interactive": {
+                    "type": "button",
+                    "body": {"text": message},
+                    "action": {"buttons": formatted_buttons},
+                },
+            },
+        )
+        return response.json()
+
+
+async def send_list_message(
+    phone_number: str, message: str, button_text: str, options: list[dict]
+) -> dict:
+    """Send a list message with selectable options.
+    options: [{"id": "opt_id", "title": "Option", "description": "Desc"}, ...]
+    """
+    rows = [
+        {"id": o["id"], "title": o["title"][:24], "description": o.get("description", "")[:72]}
+        for o in options[:10]
+    ]
+    async with httpx.AsyncClient() as client:
+        response = await client.post(
+            f"{BASE_URL}/messages",
+            headers={
+                "Authorization": f"Bearer {settings.whatsapp_token}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "messaging_product": "whatsapp",
+                "to": phone_number,
+                "type": "interactive",
+                "interactive": {
+                    "type": "list",
+                    "body": {"text": message},
+                    "action": {
+                        "button": button_text,
+                        "sections": [{"title": "Opciones", "rows": rows}],
+                    },
+                },
+            },
+        )
+        return response.json()
+
+
 async def download_media(media_id: str) -> bytes:
     async with httpx.AsyncClient() as client:
         media_response = await client.get(

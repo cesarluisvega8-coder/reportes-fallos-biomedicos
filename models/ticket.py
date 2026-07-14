@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, DateTime, Integer, Text, ForeignKey
+from sqlalchemy import Column, String, DateTime, Integer, Text, Float, ForeignKey
 from sqlalchemy.sql import func
 
 from core.database import Base
@@ -20,6 +20,7 @@ class Ticket(Base):
     patient_incident = Column(String, nullable=False)
     staff_incident = Column(String, nullable=False)
 
+    priority = Column(Integer, nullable=True)
     status = Column(String, default="abierto", nullable=False)
     assigned_to = Column(String, nullable=True)
     brand = Column(String, nullable=True)
@@ -29,6 +30,7 @@ class Ticket(Base):
     technical_diagnosis = Column(Text, nullable=True)
     observations = Column(Text, nullable=True)
     closed_at = Column(DateTime(timezone=True), nullable=True)
+    response_time = Column(Float, nullable=True)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())

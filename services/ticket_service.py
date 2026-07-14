@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,6 +33,12 @@ async def update_ticket(db: AsyncSession, ticket_id: str, data: TicketUpdate) ->
     update_data = data.model_dump(exclude_unset=True)
     for field, value in update_data.items():
         setattr(ticket, field, value)
+
+    if data.status == "cerrado" and not ticket.closed_at:
+        ticket.closed_at = datetime.now(timezone.utc)
+        if ticket.created_at:
+            delta = ticket.closed_at - ticket.created_at
+            ticket.response_time = round(delta.total_seconds() / 3600, 2)
 
     await db.commit()
     await db.refresh(ticket)
