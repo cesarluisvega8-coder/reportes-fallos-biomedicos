@@ -5,6 +5,7 @@ class Settings(BaseSettings):
     whatsapp_token: str
     whatsapp_phone_number_id: str
     whatsapp_verify_token: str
+    whatsapp_api_version: str = "v25.0"
 
     supabase_url: str
     supabase_anon_key: str

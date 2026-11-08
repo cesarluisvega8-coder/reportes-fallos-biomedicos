@@ -80,7 +80,7 @@ from core.config import settings
 async def check():
     async with httpx.AsyncClient(timeout=10) as client:
         r = await client.get(
-            f'https://graph.facebook.com/v18.0/{settings.whatsapp_phone_number_id}',
+            f'https://graph.facebook.com/{settings.whatsapp_api_version}/{settings.whatsapp_phone_number_id}',
             headers={'Authorization': f'Bearer {settings.whatsapp_token}'}
         )
         data = r.json()

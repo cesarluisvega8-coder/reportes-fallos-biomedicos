@@ -1,7 +1,7 @@
 import httpx
 from core.config import settings
 
-BASE_URL = f"https://graph.facebook.com/v18.0/{settings.whatsapp_phone_number_id}"
+BASE_URL = f"https://graph.facebook.com/{settings.whatsapp_api_version}/{settings.whatsapp_phone_number_id}"
 
 
 async def send_text_message(phone_number: str, message: str) -> dict:
@@ -90,7 +90,7 @@ async def send_list_message(
 async def download_media(media_id: str) -> bytes:
     async with httpx.AsyncClient() as client:
         media_response = await client.get(
-            f"https://graph.facebook.com/v18.0/{media_id}",
+            f"https://graph.facebook.com/{settings.whatsapp_api_version}/{media_id}",
             headers={"Authorization": f"Bearer {settings.whatsapp_token}"},
         )
         media_url = media_response.json()["url"]
