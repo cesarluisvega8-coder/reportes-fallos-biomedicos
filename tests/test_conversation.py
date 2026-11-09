@@ -38,6 +38,26 @@ def test_register_role_validate():
     assert state.validate_response("A", {}) != True
 
 
+@pytest.mark.parametrize(
+    ("data", "expected_state"),
+    [
+        (
+            {"service_area": "Urgencias", "equipment_location": "Triage", "equipment_name": "Desfibrilador"},
+            "WAITING_DESCRIPTION",
+        ),
+        (
+            {"service_area": "Urgencias", "equipment_name": "Desfibrilador"},
+            "WAITING_LOCATION",
+        ),
+        ({"equipment_name": "Desfibrilador"}, "WAITING_SERVICE_AREA"),
+        ({}, "WAITING_SERVICE_AREA"),
+    ],
+)
+def test_register_role_continues_at_first_missing_report_field(data, expected_state):
+    state = RegisterRoleState()
+    assert state.get_next_state(data) == expected_state
+
+
 def test_service_area_validate():
     state = WaitingServiceAreaState()
     assert state.validate_response("Urgencias", {}) is True
@@ -47,6 +67,16 @@ def test_service_area_validate():
 def test_service_area_next_state():
     state = WaitingServiceAreaState()
     assert state.get_next_state({"service_area": "Urgencias"}) == "WAITING_LOCATION"
+
+
+def test_service_area_skips_location_when_qr_already_provided_it():
+    state = WaitingServiceAreaState()
+    data = {
+        "service_area": "Urgencias",
+        "equipment_location": "Triage",
+        "equipment_name": "Desfibrilador",
+    }
+    assert state.get_next_state(data) == "WAITING_DESCRIPTION"
 
 
 def test_location_next_state_with_equipment():

@@ -36,4 +36,10 @@ class RegisterRoleState(ConversationStateBase):
         return data
 
     def get_next_state(self, data: dict) -> str:
-        return "WAITING_SERVICE_AREA"
+        if not data.get("service_area"):
+            return "WAITING_SERVICE_AREA"
+        if not data.get("equipment_location"):
+            return "WAITING_LOCATION"
+        if not data.get("equipment_name"):
+            return "WAITING_EQUIPMENT_DESCRIPTION"
+        return "WAITING_DESCRIPTION"

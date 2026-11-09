@@ -144,7 +144,6 @@ async def _handle_active_session(
     # Persistir nombre y cargo al completar el registro
     if (
         session.current_state == "WAITING_REGISTER_ROLE"
-        and next_state_name == "WAITING_SERVICE_AREA"
         and session.app_user_id
     ):
         await _persist_user_profile(db, session.app_user_id, data)
@@ -268,9 +267,9 @@ async def _create_report(db: AsyncSession, session, data: dict) -> dict:
         ticket_number="PENDING",  # Se reemplaza en ticket_service
         equipment_id=session.equipment_id,
         reported_by=user.id if user else None,
-        service_id=None,
+        service_id=data.get("service_id"),
         service_name_at_report=data.get("service_area", ""),
-        location_id=None,
+        location_id=data.get("location_id"),
         location_name_at_report=data.get("equipment_location", ""),
         equipment_description=data.get("equipment_name", ""),
         description=data.get("description", ""),

@@ -17,6 +17,10 @@ class WaitingServiceAreaState(ConversationStateBase):
         return data
 
     def get_next_state(self, data: dict) -> str:
+        if data.get("equipment_location"):
+            if data.get("equipment_name"):
+                return "WAITING_DESCRIPTION"
+            return "WAITING_EQUIPMENT_DESCRIPTION"
         return "WAITING_LOCATION"
 
 
@@ -36,6 +40,10 @@ class WaitingLocationState(ConversationStateBase):
         return data
 
     def get_next_state(self, data: dict) -> str:
+        if data.get("equipment_location"):
+            if data.get("equipment_name"):
+                return "WAITING_DESCRIPTION"
+            return "WAITING_EQUIPMENT_DESCRIPTION"
         if data.get("equipment_name"):
             return "WAITING_DESCRIPTION"
         return "WAITING_EQUIPMENT_DESCRIPTION"

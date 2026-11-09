@@ -1,6 +1,6 @@
 # AGENTS.md
 
-WhatsApp-based biomedical incident reporting system. FastAPI + Supabase + WhatsApp Cloud API. Windows-only for local development; target deployment is Google Cloud Run.
+Biomedical asset and incident reporting system. The current implementation is FastAPI + Supabase + WhatsApp Cloud API, developed locally on Windows and intended for Google Cloud Run. The long-term product is an internal equipment portal with linked reports, configurable documents, preventive-maintenance plans, service orders, and calibration records; those portal and maintenance modules are not implemented yet.
 
 ## Start / Stop
 
@@ -49,7 +49,7 @@ WhatsApp User -> Meta Cloud API -> Cloudflare Tunnel (trycloudflare.com)
 ## Database
 
 - **Supabase PostgreSQL** via `psycopg[binary]` (NOT asyncpg — incompatible with Python 3.14).
-- Connection pooler on port 6543 (PgBouncer transaction mode). Engine uses `connect_args={"prepare_threshold": None}` to avoid duplicate prepared-statement errors.
+- Connection pooler on port 6543 (PgBouncer transaction mode). Engine uses `connect_args={"prepare_threshold": None}`, `pool_pre_ping=True`, and `pool_recycle=600` to avoid stale connections and duplicate prepared-statement errors.
 - **No migrations, no `create_all()`.** Tables must be created manually by running `schema_fase1.sql` in Supabase before first run.
 - Phase 1 tables: `app_users`, `services`, `locations`, `equipment`, `equipment_assignments`, `report_sessions`, `whatsapp_inbound_messages`, `tickets`, `ticket_attachments`. All PKs are Python-generated UUID strings.
 - `app_users` is separate from Supabase `auth.users`.
@@ -66,10 +66,10 @@ WhatsApp User -> Meta Cloud API -> Cloudflare Tunnel (trycloudflare.com)
 ## Conversation Flow
 
 Two entry points:
-1. **QR scan**: user sends `REPORTE_EQ:<public_identifier>`. If found, equipment is linked silently (no confirmation); if not found, flow continues without equipment.
-2. **Direct report**: user sends any message.
+1. **QR scan**: user sends `REPORTE_EQ:<public_identifier>`. For an active equipment record, the flow silently links the equipment and loads its current service/location assignment. It asks only for missing service/location data and skips the equipment-name question. If the reporter is new, collect their name and position first. A QR equipment with no assignment still skips the equipment-name question. An unknown QR continues like a direct report, without linking an equipment record.
+2. **Direct report**: user sends any message; collect service/area, location, and equipment name as free text.
 
-Both flows collect: service/area → location → equipment (if not provided by QR) → failure description → mandatory photo → clinical impact 1-5 → operational status → confirmation.
+Both paths then collect: failure description → mandatory photo → clinical impact 1-5 → operational status → confirmation. Do not add questions about patients or staff involved in the incident.
 
 One active report session per phone number. To interrupt an active session, the user can send *cancelar* or *continuar*.
 
@@ -90,8 +90,8 @@ All in `.env` (gitignored). Also plaintext in root: `clave db supabase.txt`, `cl
 venv\Scripts\python.exe -m pytest tests/ -v
 ```
 
-- 18 synchronous unit tests in `tests/test_conversation.py` (state validation logic).
-- 3 async integration tests in `tests/test_integration.py` (full direct report, QR report, idempotency). **These only run if `TEST_DATABASE_URL` is configured**; otherwise they are skipped to protect real data.
+- Unit tests in `tests/test_conversation.py` cover state validation and QR prefilled-field transitions.
+- Async integration tests in `tests/test_integration.py` cover direct and QR reports (assigned, unassigned, partial assignment) and idempotency. **These only run if `TEST_DATABASE_URL` is configured**; it must point to a dedicated test database, never production. Otherwise they are skipped.
 - `tests/conftest.py` forces `WindowsSelectorEventLoopPolicy` on Windows so psycopg async tests can run.
 
 ## Gotchas

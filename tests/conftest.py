@@ -11,7 +11,14 @@ from core.database import async_session as default_async_session
 # Numeros de telefono que usan los tests de integracion.
 # El helper de limpieza solo borra registros asociados a estos numeros,
 # nunca tablas completas, para proteger datos reales.
-TEST_PHONE_PREFIXES = ("573009990001", "573009990002", "573009990003")
+TEST_PHONE_PREFIXES = (
+    "573009990001",
+    "573009990002",
+    "573009990003",
+    "573009990004",
+    "573009990005",
+    "573009990006",
+)
 
 
 def _event_loop_policy():

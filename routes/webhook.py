@@ -20,7 +20,7 @@ from services.whatsapp_inbound_service import (
     mark_message_processed,
 )
 from services.user_service import get_or_create_user
-from services.equipment_service import find_equipment_by_public_id
+from services.equipment_service import get_equipment_assignment_details
 from services.session_service import create_session
 from states.idle import IdleState
 from states.register import RegisterNameState, RegisterRoleState
@@ -182,10 +182,9 @@ async def _handle_qr(db: AsyncSession, phone_number: str, text: str) -> dict:
     parts = text.split(":", 1)
     public_id = parts[1].strip() if len(parts) > 1 else ""
 
-    equipment = await find_equipment_by_public_id(db, public_id)
+    details = await get_equipment_assignment_details(db, public_id)
 
     user = await get_or_create_user(db, phone_number)
-    initial_state = "WAITING_SERVICE_AREA" if user.full_name else "WAITING_REGISTER_NAME"
 
     temp_data = {}
     if user.full_name:
@@ -193,9 +192,25 @@ async def _handle_qr(db: AsyncSession, phone_number: str, text: str) -> dict:
         temp_data["user_role"] = user.position or ""
 
     equipment_id = None
-    if equipment:
-        equipment_id = equipment.id
-        temp_data["equipment_name"] = equipment.name
+    if details:
+        equipment_id = details["equipment_id"]
+        temp_data["equipment_name"] = details["equipment_name"]
+        if details.get("service_name"):
+            temp_data["service_id"] = details.get("service_id")
+            temp_data["service_area"] = details["service_name"]
+        if details.get("location_name"):
+            temp_data["location_id"] = details.get("location_id")
+            temp_data["equipment_location"] = details["location_name"]
+
+    # Determinar el primer estado que falte por preguntar
+    if not user.full_name:
+        initial_state = "WAITING_REGISTER_NAME"
+    elif not temp_data.get("service_area"):
+        initial_state = "WAITING_SERVICE_AREA"
+    elif not temp_data.get("equipment_location"):
+        initial_state = "WAITING_LOCATION"
+    else:
+        initial_state = "WAITING_DESCRIPTION"
 
     session = await create_session(
         db,
@@ -210,10 +225,23 @@ async def _handle_qr(db: AsyncSession, phone_number: str, text: str) -> dict:
     handler = STATES.get(initial_state)
     base_welcome = handler.get_welcome_message(temp_data)
 
-    if equipment:
-        welcome_text = (
-            f"Equipo identificado: *{equipment.name}*.\n\n{base_welcome}"
-        )
+    if details:
+        assignment_parts = []
+        if details.get("service_name"):
+            assignment_parts.append(f"Servicio: {details['service_name']}")
+        if details.get("location_name"):
+            assignment_parts.append(f"Ubicación: {details['location_name']}")
+
+        if assignment_parts:
+            welcome_text = (
+                f"Equipo identificado: *{details['equipment_name']}* ({', '.join(assignment_parts)})."
+                f"\n\n{base_welcome}"
+            )
+        else:
+            welcome_text = (
+                f"Equipo identificado: *{details['equipment_name']}*, pero no tiene servicio ni ubicación asignados.\n\n"
+                f"{base_welcome}"
+            )
     else:
         welcome_text = (
             "No se encontró un equipo con esa referencia. Continuaremos sin equipo.\n\n"
