@@ -53,13 +53,21 @@ STATES = {
 }
 
 
+def _mask_phone(phone_number: str) -> str:
+    """Enmascara un número de teléfono dejando visibles solo los últimos 3 dígitos."""
+    digits = phone_number.strip()
+    if len(digits) <= 4:
+        return "***" + digits[-3:] if len(digits) >= 3 else "***"
+    return digits[:3] + "***" + digits[-3:]
+
+
 async def send_response(phone_number: str, response: dict):
     """Send the appropriate message type based on the response content."""
     text = response.get("text", "")
     buttons = response.get("buttons")
     list_opts = response.get("list")
 
-    logger.info(f"send_response - text: {text[:50]}..., buttons: {buttons}, list: {list_opts}")
+    logger.info(f"send_response a {_mask_phone(phone_number)}: text={text[:40]}...")
 
     if list_opts:
         result = await send_list_message(
@@ -70,7 +78,8 @@ async def send_response(phone_number: str, response: dict):
     else:
         result = await send_text_message(phone_number, text)
 
-    logger.info(f"Envio WhatsApp: {result}")
+    status = result.get("error", {}).get("code", "200/OK")
+    logger.info(f"Envio WhatsApp a {_mask_phone(phone_number)}: status={status}")
     return result
 
 
@@ -92,7 +101,8 @@ async def verify_webhook(request: Request):
 @router.post("/webhook")
 async def receive_message(request: Request, db: AsyncSession = Depends(get_db)):
     body = await request.json()
-    logger.info(f"Webhook POST recibido: {body}")
+    object_type = body.get("object", "unknown")
+    logger.info(f"Webhook POST recibido: object={object_type}")
 
     try:
         entry = body["entry"][0]
@@ -107,25 +117,25 @@ async def receive_message(request: Request, db: AsyncSession = Depends(get_db)):
         phone_number = message["from"]
         msg_type = message["type"]
         wa_message_id = message["id"]
+        masked_phone = _mask_phone(phone_number)
 
-        logger.info(f"Mensaje de {phone_number}, tipo: {msg_type}, id: {wa_message_id}")
+        logger.info(f"Mensaje de {masked_phone}, tipo: {msg_type}, id={wa_message_id}")
 
         # Idempotencia: no procesar el mismo mensaje de WhatsApp dos veces
         if await was_message_processed(db, wa_message_id):
             logger.info(f"Mensaje {wa_message_id} ya fue procesado")
             return {"status": "ok"}
-        await mark_message_processed(db, wa_message_id, phone_number, msg_type)
 
         if msg_type == "text":
             text = message["text"]["body"]
-            logger.info(f"Texto: {text}")
+            logger.info(f"Texto recibido de {masked_phone}")
 
             if text.strip().upper().startswith("REPORTE_EQ:"):
                 response = await _handle_qr(db, phone_number, text)
             else:
                 response = await process_message(db, phone_number, text)
 
-            logger.info(f"Respuesta del bot: {response.get('text', '')[:100]}")
+            logger.info(f"Respuesta enviada a {masked_phone}: {response.get('text', '')[:80]}...")
             if response:
                 await send_response(phone_number, response)
 
@@ -136,18 +146,18 @@ async def receive_message(request: Request, db: AsyncSession = Depends(get_db)):
             if inter_type == "button_reply":
                 button_id = interactive["button_reply"]["id"]
                 button_title = interactive["button_reply"]["title"]
-                logger.info(f"Button tap: {button_id} ({button_title})")
+                logger.info(f"Button tap de {masked_phone}: {button_id}")
                 response = await process_message(db, phone_number, button_id)
-                logger.info(f"Respuesta del bot: {response.get('text', '')[:100]}")
+                logger.info(f"Respuesta enviada a {masked_phone}: {response.get('text', '')[:80]}...")
                 if response:
                     await send_response(phone_number, response)
 
             elif inter_type == "list_reply":
                 list_id = interactive["list_reply"]["id"]
                 list_title = interactive["list_reply"]["title"]
-                logger.info(f"List select: {list_id} ({list_title})")
+                logger.info(f"List select de {masked_phone}: {list_id}")
                 response = await process_message(db, phone_number, list_id)
-                logger.info(f"Respuesta del bot: {response.get('text', '')[:100]}")
+                logger.info(f"Respuesta enviada a {masked_phone}: {response.get('text', '')[:80]}...")
                 if response:
                     await send_response(phone_number, response)
 
@@ -156,7 +166,12 @@ async def receive_message(request: Request, db: AsyncSession = Depends(get_db)):
             if response:
                 await send_response(phone_number, response)
 
+        # Marcar como procesado solo si todo el flujo (incluido el envío) terminó
+        await mark_message_processed(db, wa_message_id, phone_number, msg_type)
+        await db.commit()
+
     except Exception as e:
+        await db.rollback()
         logger.error(f"Error procesando webhook: {type(e).__name__}: {e}", exc_info=True)
 
     return {"status": "ok"}

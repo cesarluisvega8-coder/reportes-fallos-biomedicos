@@ -24,3 +24,12 @@ async def get_or_create_user(db: AsyncSession, phone_number: str) -> AppUser:
     if not user:
         user = await create_user(db, AppUserCreate(phone_number=phone_number))
     return user
+
+
+async def update_user(db: AsyncSession, user: AppUser, data: AppUserUpdate) -> AppUser:
+    update_data = data.model_dump(exclude_unset=True)
+    for field, value in update_data.items():
+        setattr(user, field, value)
+    await db.commit()
+    await db.refresh(user)
+    return user

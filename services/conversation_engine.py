@@ -4,7 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 logger = logging.getLogger(__name__)
 
 from schemas.ticket import TicketCreate
-from services.user_service import get_or_create_user, get_user_by_phone
+from services.user_service import get_or_create_user, get_user_by_phone, update_user
+from schemas.user import AppUserUpdate
 from services.session_service import (
     get_active_session,
     create_session,
@@ -140,6 +141,14 @@ async def _handle_active_session(
     data = handler.process_response(message, data)
     next_state_name = handler.get_next_state(data)
 
+    # Persistir nombre y cargo al completar el registro
+    if (
+        session.current_state == "WAITING_REGISTER_ROLE"
+        and next_state_name == "WAITING_SERVICE_AREA"
+        and session.app_user_id
+    ):
+        await _persist_user_profile(db, session.app_user_id, data)
+
     if next_state_name == "REPORT_CREATED":
         return await _create_report(db, session, data)
 
@@ -163,6 +172,24 @@ async def _handle_active_session(
         "buttons": next_handler.get_buttons(data),
         "list": next_handler.get_list_options(data),
     }
+
+
+async def _persist_user_profile(db: AsyncSession, user_id: str, data: dict) -> None:
+    """Guarda el nombre y cargo del reportante en app_users."""
+    from models.user import AppUser
+    from sqlalchemy import select
+
+    result = await db.execute(select(AppUser).where(AppUser.id == user_id))
+    user = result.scalar_one_or_none()
+    if user:
+        await update_user(
+            db,
+            user,
+            AppUserUpdate(
+                full_name=data.get("user_name"),
+                position=data.get("user_role"),
+            ),
+        )
 
 
 async def _handle_photo_received(

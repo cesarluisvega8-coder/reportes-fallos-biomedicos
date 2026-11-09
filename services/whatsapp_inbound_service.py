@@ -18,7 +18,7 @@ async def was_message_processed(db: AsyncSession, whatsapp_message_id: str) -> b
 async def mark_message_processed(
     db: AsyncSession, whatsapp_message_id: str, whatsapp_number: str, message_type: str
 ) -> WhatsAppInboundMessage:
-    """Registra un mensaje como procesado para evitar duplicados."""
+    """Registra un mensaje como procesado para evitar duplicados. El commit es responsabilidad del llamador."""
     record = WhatsAppInboundMessage(
         id=str(uuid.uuid4()),
         whatsapp_message_id=whatsapp_message_id,
@@ -26,6 +26,4 @@ async def mark_message_processed(
         message_type=message_type,
     )
     db.add(record)
-    await db.commit()
-    await db.refresh(record)
     return record

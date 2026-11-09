@@ -15,4 +15,7 @@ claves whatsapp.txt
 skills-lock.json
 server.pid
 server.log
+server_test.log
+server_test_error.log
 tunnel.log
+tunnel_error.log

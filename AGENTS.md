@@ -90,7 +90,9 @@ All in `.env` (gitignored). Also plaintext in root: `clave db supabase.txt`, `cl
 venv\Scripts\python.exe -m pytest tests/ -v
 ```
 
-18 synchronous unit tests in `tests/test_conversation.py` (state validation logic). No integration tests, no async tests, no DB tests.
+- 18 synchronous unit tests in `tests/test_conversation.py` (state validation logic).
+- 3 async integration tests in `tests/test_integration.py` (full direct report, QR report, idempotency). These require a live Supabase connection.
+- `tests/conftest.py` forces `WindowsSelectorEventLoopPolicy` on Windows so psycopg async tests can run.
 
 ## Gotchas
 
