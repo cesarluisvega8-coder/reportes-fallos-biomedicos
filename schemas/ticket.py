@@ -3,54 +3,50 @@ from datetime import datetime
 
 
 class TicketCreate(BaseModel):
-    user_id: str
-    service_area: str
-    equipment_name: str
-    equipment_location: str
+    ticket_number: str
+    equipment_id: str | None = None
+    reported_by: str | None = None
+    service_id: str | None = None
+    service_name_at_report: str | None = None
+    location_id: str | None = None
+    location_name_at_report: str | None = None
+    equipment_description: str | None = None
     description: str
-    photo_url: str | None = None
     clinical_impact: int
-    operational_status: str
-    patient_incident: str
-    staff_incident: str
-    priority: int | None = None
+    operational_status: str | None = None
+    photo_url: str | None = None
 
 
 class TicketUpdate(BaseModel):
     status: str | None = None
-    priority: int | None = None
+    priority: str | None = None
     assigned_to: str | None = None
-    brand: str | None = None
-    model: str | None = None
-    serial_number: str | None = None
-    inventory_number: str | None = None
+    equipment_id: str | None = None
     technical_diagnosis: str | None = None
     observations: str | None = None
 
 
 class TicketResponse(BaseModel):
     id: str
-    user_id: str
-    service_area: str
-    equipment_name: str
-    equipment_location: str
+    ticket_number: str
+    equipment_id: str | None
+    reported_by: str | None
+    service_id: str | None
+    service_name_at_report: str | None
+    location_id: str | None
+    location_name_at_report: str | None
+    equipment_description: str | None
     description: str
-    photo_url: str | None
     clinical_impact: int
-    operational_status: str
-    patient_incident: str
-    staff_incident: str
-    priority: int | None
+    operational_status: str | None
+    photo_url: str | None
     status: str
+    priority: str | None
     assigned_to: str | None
-    brand: str | None
-    model: str | None
-    serial_number: str | None
-    inventory_number: str | None
     technical_diagnosis: str | None
     observations: str | None
     closed_at: datetime | None
-    response_time: float | None
+    response_time_hours: float | None
     created_at: datetime
 
     class Config:
