@@ -85,11 +85,7 @@ from routes.health import router as health_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    import asyncio
-    from services.sheet_polling import poll_sheet_changes
-    task = asyncio.create_task(poll_sheet_changes())
     yield
-    task.cancel()
     # Limpiar PID file al cerrar
     if os.path.exists(PID_FILE):
         os.remove(PID_FILE)
@@ -97,7 +93,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Sistema de Gestión de Incidencias Biomédicas",
-    description="API para reporte de fallas en equipos biomédicos via WhatsApp",
+    description="API para reporte de fallas en equipos biomédicas via WhatsApp",
     version="1.0.0",
     lifespan=lifespan,
 )

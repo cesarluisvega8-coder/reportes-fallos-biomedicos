@@ -54,14 +54,6 @@ taskkill /F /IM cloudflared.exe
 
 ---
 
-## Si Google Sheets no sincroniza
-
-- Error 429 = Cuota de Google API agotada. Espera 1-2 minutos
-- Error 403 = Credenciales de Google inválidas
-- Verifica que la service account tenga permisos de editor en el Sheet
-
----
-
 ## Si el webhook no recibe mensajes (Meta no envía)
 
 1. Verifica que la URL del webhook en Meta sea la misma que muestra `iniciar.ps1`
@@ -94,7 +86,7 @@ Invoke-RestMethod http://localhost:8000/api/tickets
 
 # Verificar webhook en Meta
 # La API del Graph de Meta siempre muestra la URL configurada:
-# GET https://graph.facebook.com/v18.0/{phone_number_id}
+# GET https://graph.facebook.com/v25.0/{phone_number_id}
 # con header Authorization: Bearer {token}
 ```
 
@@ -112,8 +104,6 @@ Invoke-RestMethod http://localhost:8000/api/tickets
 | Phone Number ID | 1204463466082365 |
 | Número de prueba | +1 555-139-3818 |
 | Número del usuario | +57 316 292 5919 |
-| Google Service Account | reportes-fallos-biomedicos-b452b8f341e4.json |
-| Google Sheet ID | Ver .env |
 | Log file | server.log |
 
 ---
@@ -123,13 +113,11 @@ Invoke-RestMethod http://localhost:8000/api/tickets
 ```
 hola → bienvenida → si/no
   ↓ si
-servicio → equipo → ubicación → descripción → foto
+servicio → equipo → ubicación → descripción → foto obligatoria
   ↓
-estado equipo → marca → modelo → serie → inventario
+estado operativo → impacto clínico
   ↓
-impacto → incidencia paciente → incidencia personal
+confirmación → ticket creado en BD
   ↓
-confirmación → ticket creado en BD + Google Sheets
-  ↓
-Asignar prioridad manualmente en Google Sheets
+Asignar prioridad técnica desde el panel administrativo
 ```

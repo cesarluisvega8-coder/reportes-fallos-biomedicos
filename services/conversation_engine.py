@@ -144,14 +144,6 @@ async def process_message(db: AsyncSession, phone_number: str, message: str) -> 
         )
         ticket = await create_ticket_in_db(db, ticket_data)
 
-        try:
-            from services.google_sheets_service import add_ticket_row, ensure_headers
-            ensure_headers()
-            add_ticket_row(ticket, user.name or phone_number)
-            logger.info(f"Ticket {ticket.id} sincronizado a Google Sheets")
-        except Exception as e:
-            logger.error(f"Error sincronizando ticket a Sheets: {type(e).__name__}: {e}")
-
         state.current_state = "IDLE"
         state.collected_data = "{}"
         await db.commit()

@@ -14,9 +14,6 @@ class Settings(BaseSettings):
 
     database_url: str
 
-    google_sheets_credentials_file: str = ""
-    google_sheets_spreadsheet_id: str = ""
-
     class Config:
         env_file = ".env"
 

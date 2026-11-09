@@ -1,6 +1,6 @@
 # AGENTS.md
 
-WhatsApp-based biomedical incident reporting system. FastAPI + Supabase + Google Sheets + WhatsApp Cloud API. Windows-only.
+WhatsApp-based biomedical incident reporting system. FastAPI + Supabase + WhatsApp Cloud API. Windows-only for local development; target deployment is Google Cloud Run.
 
 ## Start / Stop
 
@@ -33,16 +33,14 @@ venv\Scripts\python.exe run.py   # manual start
 WhatsApp User -> Meta Cloud API -> Cloudflare Tunnel (trycloudflare.com)
   -> POST /webhook -> routes/webhook.py -> services/conversation_engine.py (FSM)
   -> models (SQLAlchemy) -> Supabase PostgreSQL
-  -> services/google_sheets_service.py -> Google Sheets
 ```
 
 **Key files:**
 - `run.py` — Entry point. Sets event loop policy, starts uvicorn.
-- `app/main.py` — FastAPI app, process cleanup, lifespan (sheet polling).
+- `app/main.py` — FastAPI app, process cleanup, lifespan.
 - `services/conversation_engine.py` — Core FSM. `process_message()` returns `{"text", "buttons", "list"}`.
 - `services/whatsapp.py` — `send_text_message`, `send_reply_buttons` (max 3), `send_list_message` (max 10, title max 24 chars).
 - `routes/webhook.py` — Handles text, interactive (button_reply, list_reply), and image messages.
-- `services/google_sheets_service.py` — Bidirectional sync. `sync_from_sheet()` is **synchronous** (blocks event loop).
 - `states/` — FSM state handlers. Each defines `validate_response`, `process_response`, `get_next_state`, optionally `get_buttons`/`get_list_options`.
 
 ## Database
@@ -69,7 +67,7 @@ WhatsApp User -> Meta Cloud API -> Cloudflare Tunnel (trycloudflare.com)
 
 ## Secrets
 
-All in `.env` (gitignored). Also plaintext in root: `clave db supabase.txt`, `claves whatsapp.txt`, `URI.txt`. Google service account JSON in root (gitignored). WhatsApp token is long-lived (~60 day expiry).
+All in `.env` (gitignored). Also plaintext in root: `clave db supabase.txt`, `claves whatsapp.txt`, `URI.txt`. WhatsApp token is long-lived (~60 day expiry).
 
 ## Testing
 
@@ -81,10 +79,8 @@ Only 5 synchronous unit tests in `tests/test_conversation.py` (state validation 
 
 ## Gotchas
 
-- `google_sheets_credentials_file` is a **relative path** — only works when CWD is project root.
 - `conversation_states.collected_data` stores JSON as a Text column (not JSONB).
 - On ticket cancellation, `collected_data` is NOT cleared (stale data persists).
 - `user_service.py` exists but is never imported — duplicate user logic in `conversation_engine.py`.
-- Google Sheets sync functions (`ensure_headers`, `add_ticket_row`) are synchronous, called inside async context.
 - WhatsApp list option titles MUST be <= 24 chars or Meta API returns error 131009.
 - `cleanup_old_processes()` runs on import — even during tests. Importing `app.main` triggers port scanning.
