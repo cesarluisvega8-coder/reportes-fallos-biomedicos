@@ -10,6 +10,7 @@ class ConversationStateBase(ABC):
 
     @abstractmethod
     def validate_response(self, response: str, data: dict) -> bool | str:
+        """True si la respuesta es válida; str con mensaje de error si no."""
         pass
 
     @abstractmethod
@@ -26,7 +27,7 @@ class ConversationStateBase(ABC):
 
     def get_list_options(self, data: dict) -> dict | None:
         """Optional: return list message config
-        {"message": "text", "button": "Ver opciones",
+        {"button": "Ver opciones",
          "options": [{"id": "x", "title": "X", "description": "D"}]}
         """
         return None

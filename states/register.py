@@ -2,10 +2,10 @@ from states.base import ConversationStateBase
 
 
 class RegisterNameState(ConversationStateBase):
-    name = "REGISTER_NAME"
+    name = "WAITING_REGISTER_NAME"
 
     def get_welcome_message(self, data: dict) -> str:
-        return "Perfecto. Para comenzar, ¿cuál es su nombre completo?"
+        return "Para comenzar, ¿cuál es su nombre completo?"
 
     def validate_response(self, response: str, data: dict) -> bool | str:
         if len(response.strip()) >= 3:
@@ -17,11 +17,11 @@ class RegisterNameState(ConversationStateBase):
         return data
 
     def get_next_state(self, data: dict) -> str:
-        return "REGISTER_ROLE"
+        return "WAITING_REGISTER_ROLE"
 
 
 class RegisterRoleState(ConversationStateBase):
-    name = "REGISTER_ROLE"
+    name = "WAITING_REGISTER_ROLE"
 
     def get_welcome_message(self, data: dict) -> str:
         return "¿Cuál es su cargo o función?"
@@ -36,4 +36,4 @@ class RegisterRoleState(ConversationStateBase):
         return data
 
     def get_next_state(self, data: dict) -> str:
-        return "WAITING_SERVICE"
+        return "WAITING_SERVICE_AREA"
