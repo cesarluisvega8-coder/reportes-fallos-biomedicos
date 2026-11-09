@@ -40,23 +40,38 @@ WhatsApp User -> Meta Cloud API -> Cloudflare Tunnel (trycloudflare.com)
 - `app/main.py` — FastAPI app, process cleanup, lifespan.
 - `services/conversation_engine.py` — Core FSM. `process_message()` returns `{"text", "buttons", "list"}`.
 - `services/whatsapp.py` — `send_text_message`, `send_reply_buttons` (max 3), `send_list_message` (max 10, title max 24 chars).
-- `routes/webhook.py` — Handles text, interactive (button_reply, list_reply), and image messages.
+- `routes/webhook.py` — Handles text (including `REPORTE_EQ:<ref>` QR), interactive (button_reply, list_reply), and image messages.
+- `services/session_service.py` — Manages `ReportSession` (active/cancelled/completed).
+- `services/whatsapp_inbound_service.py` — Idempotency by `whatsapp_message_id`.
+- `services/equipment_service.py` — Lookups equipment by public QR identifier.
 - `states/` — FSM state handlers. Each defines `validate_response`, `process_response`, `get_next_state`, optionally `get_buttons`/`get_list_options`.
 
 ## Database
 
 - **Supabase PostgreSQL** via `psycopg[binary]` (NOT asyncpg — incompatible with Python 3.14).
-- Connection pooler on port 6543 (PgBouncer transaction mode).
-- **No migrations, no `create_all()`.** Tables must be created manually in Supabase dashboard before first run.
-- Three tables: `users`, `tickets`, `conversation_states`. All PKs are Python-generated UUID strings.
-- `response_time` column in tickets is `double precision` (NOT `interval` — causes `Unknown PG numeric type: 1186` if mismatched).
+- Connection pooler on port 6543 (PgBouncer transaction mode). Engine uses `connect_args={"prepare_threshold": None}` to avoid duplicate prepared-statement errors.
+- **No migrations, no `create_all()`.** Tables must be created manually by running `schema_fase1.sql` in Supabase before first run.
+- Phase 1 tables: `app_users`, `services`, `locations`, `equipment`, `equipment_assignments`, `report_sessions`, `whatsapp_inbound_messages`, `tickets`, `ticket_attachments`. All PKs are Python-generated UUID strings.
+- `app_users` is separate from Supabase `auth.users`.
+- `tickets.clinical_impact` is `INTEGER 1-5`. Technical priority is a separate `priority` field assigned later.
+- `response_time_hours` column is `double precision`.
 - Session uses `expire_on_commit=False` (async pattern).
 
 ## WhatsApp Interactive Messages
 
-- **Reply buttons**: max 3. Used for SI/NO questions and photo/confirmation flows.
-- **List messages**: max 10 options, **title max 24 chars**, description max 72 chars. Used for impact level and operational status.
+- **Reply buttons**: max 3. Used for confirmation flows and session management (continue/cancel).
+- **List messages**: max 10 options, **title max 24 chars**, description max 72 chars. Used for clinical impact (1-5) and operational status.
 - Button/list IDs are mapped back to text responses via `BUTTON_ID_MAP` in `conversation_engine.py`.
+
+## Conversation Flow
+
+Two entry points:
+1. **QR scan**: user sends `REPORTE_EQ:<public_identifier>`. If found, equipment is linked silently (no confirmation); if not found, flow continues without equipment.
+2. **Direct report**: user sends any message.
+
+Both flows collect: service/area → location → equipment (if not provided by QR) → failure description → mandatory photo → clinical impact 1-5 → operational status → confirmation.
+
+One active report session per phone number. To interrupt an active session, the user can send *cancelar* or *continuar*.
 
 ## Cloudflare Tunnel
 
@@ -75,12 +90,13 @@ All in `.env` (gitignored). Also plaintext in root: `clave db supabase.txt`, `cl
 venv\Scripts\python.exe -m pytest tests/ -v
 ```
 
-Only 5 synchronous unit tests in `tests/test_conversation.py` (state validation logic). No integration tests, no async tests, no DB tests.
+18 synchronous unit tests in `tests/test_conversation.py` (state validation logic). No integration tests, no async tests, no DB tests.
 
 ## Gotchas
 
-- `conversation_states.collected_data` stores JSON as a Text column (not JSONB).
-- On ticket cancellation, `collected_data` is NOT cleared (stale data persists).
-- `user_service.py` exists but is never imported — duplicate user logic in `conversation_engine.py`.
+- `report_sessions.temporary_data` is JSONB.
+- On ticket cancellation, `temporary_data` is cleared and the session is marked `cancelled`.
+- `user_service.py` is now used by `conversation_engine.py` for `AppUser` lookups.
 - WhatsApp list option titles MUST be <= 24 chars or Meta API returns error 131009.
 - `cleanup_old_processes()` runs on import — even during tests. Importing `app.main` triggers port scanning.
+- `schema_fase1.sql` uses `TEXT` PKs because Python generates UUID strings; do not use `UUID` columns or inserts will fail.
