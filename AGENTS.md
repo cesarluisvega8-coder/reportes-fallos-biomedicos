@@ -91,7 +91,7 @@ venv\Scripts\python.exe -m pytest tests/ -v
 ```
 
 - 18 synchronous unit tests in `tests/test_conversation.py` (state validation logic).
-- 3 async integration tests in `tests/test_integration.py` (full direct report, QR report, idempotency). These require a live Supabase connection.
+- 3 async integration tests in `tests/test_integration.py` (full direct report, QR report, idempotency). **These only run if `TEST_DATABASE_URL` is configured**; otherwise they are skipped to protect real data.
 - `tests/conftest.py` forces `WindowsSelectorEventLoopPolicy` on Windows so psycopg async tests can run.
 
 ## Gotchas
