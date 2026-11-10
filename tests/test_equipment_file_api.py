@@ -7,6 +7,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 
 from app.main import app
+from core.auth import CurrentUser, get_current_user
 from core.database import get_db
 from models.equipment import Equipment
 from schemas.equipment import EquipmentCreate
@@ -21,20 +22,42 @@ from schemas.maintenance_plan import (
 )
 from schemas.service_order import ServiceOrderCreate, ServiceOrderTaskCreate
 from schemas.calibration import CalibrationCreate
+from schemas.ticket import TicketCreate
 from services.equipment_crud_service import create_equipment
 from services.ticket_service import create_ticket
-from schemas.ticket import TicketCreate
 
 
-@pytest_asyncio.fixture
-async def client(db):
-    """Cliente HTTP que usa la misma sesion de base de datos del test."""
+def _auth_client(db, role: str):
+    """Factory de clientes HTTP autenticados con un rol especifico."""
 
     async def _override_get_db():
         yield db
 
+    async def _override_get_current_user():
+        yield CurrentUser(
+            auth_user_id=uuid.uuid4(),
+            role=role,
+            full_name=f"Test {role.title()}",
+        )
+
     app.dependency_overrides[get_db] = _override_get_db
-    transport = ASGITransport(app=app)
+    app.dependency_overrides[get_current_user] = _override_get_current_user
+    return ASGITransport(app=app)
+
+
+@pytest_asyncio.fixture
+async def client(db):
+    """Cliente HTTP autenticado como tecnico."""
+    transport = _auth_client(db, "technician")
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        yield client
+    app.dependency_overrides.clear()
+
+
+@pytest_asyncio.fixture
+async def admin_client(db):
+    """Cliente HTTP autenticado como administrador."""
+    transport = _auth_client(db, "admin")
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         yield client
     app.dependency_overrides.clear()
@@ -125,11 +148,11 @@ async def _seed_equipment_and_template(db):
     return equipment.id, template_id
 
 
-async def test_document_type_crud(client, db):
+async def test_document_type_crud(admin_client, db):
     await _clean_equipment_file_data(db)
 
     # Crear
-    response = await client.post(
+    response = await admin_client.post(
         "/api/equipment-file/document-types",
         json={"name": "TYPE-FILE-Manual", "description": "Manual del equipo", "requires_attachment": True},
     )
@@ -138,18 +161,18 @@ async def test_document_type_crud(client, db):
     assert doc_type["name"] == "TYPE-FILE-Manual"
 
     # Listar
-    response = await client.get("/api/equipment-file/document-types")
+    response = await admin_client.get("/api/equipment-file/document-types")
     assert response.status_code == 200
     data = response.json()
     assert any(dt["id"] == doc_type["id"] for dt in data["items"])
 
     # Detalle
-    response = await client.get(f"/api/equipment-file/document-types/{doc_type['id']}")
+    response = await admin_client.get(f"/api/equipment-file/document-types/{doc_type['id']}")
     assert response.status_code == 200
     assert response.json()["name"] == "TYPE-FILE-Manual"
 
     # Actualizar
-    response = await client.patch(
+    response = await admin_client.patch(
         f"/api/equipment-file/document-types/{doc_type['id']}",
         json={"requires_validity": True},
     )
@@ -157,12 +180,12 @@ async def test_document_type_crud(client, db):
     assert response.json()["requires_validity"] is True
 
 
-async def test_document_requirement_and_document_crud(client, db):
+async def test_document_requirement_and_document_crud(client, admin_client, db):
     await _clean_equipment_file_data(db)
     equipment_id, _ = await _seed_equipment_and_template(db)
 
-    # Crear tipo de documento
-    response = await client.post(
+    # Crear tipo de documento (requiere admin)
+    response = await admin_client.post(
         "/api/equipment-file/document-types",
         json={"name": "TYPE-FILE-Certificado", "requires_validity": True},
     )
@@ -383,11 +406,11 @@ async def test_service_order_close_closes_linked_ticket(client, db):
     assert closed_ticket["response_time_hours"] is not None
 
 
-async def test_service_order_documents_as_evidence(client, db):
+async def test_service_order_documents_as_evidence(client, admin_client, db):
     await _clean_equipment_file_data(db)
     equipment_id, _ = await _seed_equipment_and_template(db)
 
-    response = await client.post(
+    response = await admin_client.post(
         "/api/equipment-file/document-types",
         json={"name": "TYPE-FILE-Evidencia", "requires_attachment": True},
     )

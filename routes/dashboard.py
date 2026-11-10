@@ -3,6 +3,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.auth import get_current_user
 from core.database import get_db
 from schemas.maintenance_plan import EquipmentMaintenancePlanResponse
 from schemas.service_order import ServiceOrderResponse
@@ -17,7 +18,11 @@ from services.dashboard_service import (
     get_summary_counts,
 )
 
-router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
+router = APIRouter(
+    prefix="/api/dashboard",
+    tags=["dashboard"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 @router.get("/summary")

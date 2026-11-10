@@ -3,6 +3,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.auth import get_current_user, require_technician_or_higher
 from core.database import get_db
 from schemas.service_order import (
     ServiceOrderFromTicketCreate,
@@ -16,7 +17,11 @@ from services.equipment_file_service import (
 )
 from services.ticket_service import get_ticket, get_tickets, update_ticket
 
-router = APIRouter(prefix="/api/tickets", tags=["tickets"])
+router = APIRouter(
+    prefix="/api/tickets",
+    tags=["tickets"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 @router.get("/", response_model=TicketListResponse)
@@ -57,7 +62,11 @@ async def read_ticket(ticket_id: str, db: AsyncSession = Depends(get_db)):
     return ticket
 
 
-@router.patch("/{ticket_id}", response_model=TicketResponse)
+@router.patch(
+    "/{ticket_id}",
+    response_model=TicketResponse,
+    dependencies=[Depends(require_technician_or_higher)],
+)
 async def update_ticket_endpoint(
     ticket_id: str, data: TicketUpdate, db: AsyncSession = Depends(get_db)
 ):
@@ -71,6 +80,7 @@ async def update_ticket_endpoint(
     "/{ticket_id}/service-orders",
     response_model=ServiceOrderResponse,
     status_code=201,
+    dependencies=[Depends(require_technician_or_higher)],
 )
 async def create_service_order_from_ticket_endpoint(
     ticket_id: str,

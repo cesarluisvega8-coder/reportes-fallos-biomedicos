@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.auth import get_current_user, require_admin, require_technician_or_higher
 from core.database import get_db
 from schemas.calibration import (
     CalibrationCreate,
@@ -28,7 +29,6 @@ from schemas.maintenance_plan import (
     EquipmentMaintenancePlanResponse,
     EquipmentMaintenancePlanUpdate,
 )
-from schemas.equipment_document import EquipmentDocumentListResponse
 from schemas.service_order import (
     ServiceOrderClose,
     ServiceOrderCreate,
@@ -77,7 +77,11 @@ from services.equipment_file_service import (
     update_service_order_task,
 )
 
-router = APIRouter(prefix="/api/equipment-file", tags=["equipment-file"])
+router = APIRouter(
+    prefix="/api/equipment-file",
+    tags=["equipment-file"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 # ============================================================
@@ -96,7 +100,12 @@ async def list_document_types(
     return {"items": items, "total": total, "skip": skip, "limit": limit}
 
 
-@router.post("/document-types", response_model=EquipmentDocumentTypeResponse, status_code=201)
+@router.post(
+    "/document-types",
+    response_model=EquipmentDocumentTypeResponse,
+    status_code=201,
+    dependencies=[Depends(require_admin)],
+)
 async def create_document_type_endpoint(
     data: EquipmentDocumentTypeCreate, db: AsyncSession = Depends(get_db)
 ):
@@ -111,7 +120,11 @@ async def read_document_type(document_type_id: str, db: AsyncSession = Depends(g
     return document_type
 
 
-@router.patch("/document-types/{document_type_id}", response_model=EquipmentDocumentTypeResponse)
+@router.patch(
+    "/document-types/{document_type_id}",
+    response_model=EquipmentDocumentTypeResponse,
+    dependencies=[Depends(require_admin)],
+)
 async def update_document_type_endpoint(
     document_type_id: str, data: EquipmentDocumentTypeUpdate, db: AsyncSession = Depends(get_db)
 ):
@@ -141,6 +154,7 @@ async def list_document_requirements_by_equipment(
     "/document-requirements",
     response_model=EquipmentDocumentRequirementResponse,
     status_code=201,
+    dependencies=[Depends(require_technician_or_higher)],
 )
 async def create_document_requirement_endpoint(
     data: EquipmentDocumentRequirementCreate, db: AsyncSession = Depends(get_db)
@@ -162,6 +176,7 @@ async def read_document_requirement(requirement_id: str, db: AsyncSession = Depe
 @router.patch(
     "/document-requirements/{requirement_id}",
     response_model=EquipmentDocumentRequirementResponse,
+    dependencies=[Depends(require_technician_or_higher)],
 )
 async def update_document_requirement_endpoint(
     requirement_id: str,
@@ -174,7 +189,11 @@ async def update_document_requirement_endpoint(
     return requirement
 
 
-@router.delete("/document-requirements/{requirement_id}", status_code=204)
+@router.delete(
+    "/document-requirements/{requirement_id}",
+    status_code=204,
+    dependencies=[Depends(require_technician_or_higher)],
+)
 async def delete_document_requirement_endpoint(
     requirement_id: str, db: AsyncSession = Depends(get_db)
 ):
@@ -207,7 +226,12 @@ async def list_equipment_documents(
     return {"items": items, "total": total, "skip": skip, "limit": limit}
 
 
-@router.post("/documents", response_model=EquipmentDocumentResponse, status_code=201)
+@router.post(
+    "/documents",
+    response_model=EquipmentDocumentResponse,
+    status_code=201,
+    dependencies=[Depends(require_technician_or_higher)],
+)
 async def create_equipment_document_endpoint(
     data: EquipmentDocumentCreate, db: AsyncSession = Depends(get_db)
 ):
@@ -222,7 +246,11 @@ async def read_equipment_document(document_id: str, db: AsyncSession = Depends(g
     return document
 
 
-@router.patch("/documents/{document_id}", response_model=EquipmentDocumentResponse)
+@router.patch(
+    "/documents/{document_id}",
+    response_model=EquipmentDocumentResponse,
+    dependencies=[Depends(require_technician_or_higher)],
+)
 async def update_equipment_document_endpoint(
     document_id: str, data: EquipmentDocumentUpdate, db: AsyncSession = Depends(get_db)
 ):
@@ -232,7 +260,11 @@ async def update_equipment_document_endpoint(
     return document
 
 
-@router.delete("/documents/{document_id}", status_code=204)
+@router.delete(
+    "/documents/{document_id}",
+    status_code=204,
+    dependencies=[Depends(require_technician_or_higher)],
+)
 async def delete_equipment_document_endpoint(
     document_id: str, db: AsyncSession = Depends(get_db)
 ):
@@ -265,6 +297,7 @@ async def list_equipment_maintenance_plans(
     "/maintenance-plans",
     response_model=EquipmentMaintenancePlanResponse,
     status_code=201,
+    dependencies=[Depends(require_technician_or_higher)],
 )
 async def create_equipment_maintenance_plan_endpoint(
     data: EquipmentMaintenancePlanCreate, db: AsyncSession = Depends(get_db)
@@ -283,7 +316,9 @@ async def read_equipment_maintenance_plan(plan_id: str, db: AsyncSession = Depen
 
 
 @router.patch(
-    "/maintenance-plans/{plan_id}", response_model=EquipmentMaintenancePlanResponse
+    "/maintenance-plans/{plan_id}",
+    response_model=EquipmentMaintenancePlanResponse,
+    dependencies=[Depends(require_technician_or_higher)],
 )
 async def update_equipment_maintenance_plan_endpoint(
     plan_id: str,
@@ -296,7 +331,11 @@ async def update_equipment_maintenance_plan_endpoint(
     return plan
 
 
-@router.delete("/maintenance-plans/{plan_id}", status_code=204)
+@router.delete(
+    "/maintenance-plans/{plan_id}",
+    status_code=204,
+    dependencies=[Depends(require_technician_or_higher)],
+)
 async def delete_equipment_maintenance_plan_endpoint(
     plan_id: str, db: AsyncSession = Depends(get_db)
 ):
@@ -325,7 +364,12 @@ async def list_service_orders(
     return {"items": items, "total": total, "skip": skip, "limit": limit}
 
 
-@router.post("/service-orders", response_model=ServiceOrderResponse, status_code=201)
+@router.post(
+    "/service-orders",
+    response_model=ServiceOrderResponse,
+    status_code=201,
+    dependencies=[Depends(require_technician_or_higher)],
+)
 async def create_service_order_endpoint(
     data: ServiceOrderCreate, db: AsyncSession = Depends(get_db)
 ):
@@ -340,7 +384,11 @@ async def read_service_order(order_id: str, db: AsyncSession = Depends(get_db)):
     return order
 
 
-@router.patch("/service-orders/{order_id}", response_model=ServiceOrderResponse)
+@router.patch(
+    "/service-orders/{order_id}",
+    response_model=ServiceOrderResponse,
+    dependencies=[Depends(require_technician_or_higher)],
+)
 async def update_service_order_endpoint(
     order_id: str, data: ServiceOrderUpdate, db: AsyncSession = Depends(get_db)
 ):
@@ -353,6 +401,7 @@ async def update_service_order_endpoint(
 @router.post(
     "/service-orders/{order_id}/close",
     response_model=ServiceOrderResponse,
+    dependencies=[Depends(require_technician_or_higher)],
 )
 async def close_service_order_endpoint(
     order_id: str,
@@ -386,7 +435,11 @@ async def list_service_order_documents(
     return {"items": items, "total": len(items), "skip": 0, "limit": len(items)}
 
 
-@router.delete("/service-orders/{order_id}", status_code=204)
+@router.delete(
+    "/service-orders/{order_id}",
+    status_code=204,
+    dependencies=[Depends(require_technician_or_higher)],
+)
 async def delete_service_order_endpoint(order_id: str, db: AsyncSession = Depends(get_db)):
     deleted = await delete_service_order(db, order_id)
     if not deleted:
@@ -403,6 +456,7 @@ async def delete_service_order_endpoint(order_id: str, db: AsyncSession = Depend
     "/service-orders/{order_id}/tasks",
     response_model=ServiceOrderTaskResponse,
     status_code=201,
+    dependencies=[Depends(require_technician_or_higher)],
 )
 async def create_service_order_task_endpoint(
     order_id: str, data: ServiceOrderTaskCreate, db: AsyncSession = Depends(get_db)
@@ -418,7 +472,11 @@ async def read_service_order_task(task_id: str, db: AsyncSession = Depends(get_d
     return task
 
 
-@router.patch("/service-order-tasks/{task_id}", response_model=ServiceOrderTaskResponse)
+@router.patch(
+    "/service-order-tasks/{task_id}",
+    response_model=ServiceOrderTaskResponse,
+    dependencies=[Depends(require_technician_or_higher)],
+)
 async def update_service_order_task_endpoint(
     task_id: str, data: ServiceOrderTaskUpdate, db: AsyncSession = Depends(get_db)
 ):
@@ -428,7 +486,11 @@ async def update_service_order_task_endpoint(
     return task
 
 
-@router.delete("/service-order-tasks/{task_id}", status_code=204)
+@router.delete(
+    "/service-order-tasks/{task_id}",
+    status_code=204,
+    dependencies=[Depends(require_technician_or_higher)],
+)
 async def delete_service_order_task_endpoint(
     task_id: str, db: AsyncSession = Depends(get_db)
 ):
@@ -457,7 +519,12 @@ async def list_calibrations(
     return {"items": items, "total": total, "skip": skip, "limit": limit}
 
 
-@router.post("/calibrations", response_model=CalibrationResponse, status_code=201)
+@router.post(
+    "/calibrations",
+    response_model=CalibrationResponse,
+    status_code=201,
+    dependencies=[Depends(require_technician_or_higher)],
+)
 async def create_calibration_endpoint(
     data: CalibrationCreate, db: AsyncSession = Depends(get_db)
 ):
@@ -472,7 +539,11 @@ async def read_calibration(calibration_id: str, db: AsyncSession = Depends(get_d
     return calibration
 
 
-@router.patch("/calibrations/{calibration_id}", response_model=CalibrationResponse)
+@router.patch(
+    "/calibrations/{calibration_id}",
+    response_model=CalibrationResponse,
+    dependencies=[Depends(require_technician_or_higher)],
+)
 async def update_calibration_endpoint(
     calibration_id: str, data: CalibrationUpdate, db: AsyncSession = Depends(get_db)
 ):
@@ -482,7 +553,11 @@ async def update_calibration_endpoint(
     return calibration
 
 
-@router.delete("/calibrations/{calibration_id}", status_code=204)
+@router.delete(
+    "/calibrations/{calibration_id}",
+    status_code=204,
+    dependencies=[Depends(require_technician_or_higher)],
+)
 async def delete_calibration_endpoint(
     calibration_id: str, db: AsyncSession = Depends(get_db)
 ):

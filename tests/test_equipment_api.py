@@ -6,6 +6,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 
 from app.main import app
+from core.auth import CurrentUser, get_current_user
 from core.database import get_db
 from models.equipment import Equipment
 from schemas.equipment import EquipmentCreate
@@ -14,12 +15,20 @@ from services.equipment_crud_service import create_equipment
 
 @pytest_asyncio.fixture
 async def client(db):
-    """Cliente HTTP que usa la misma sesion de base de datos del test."""
+    """Cliente HTTP autenticado que usa la misma sesion de base de datos del test."""
 
     async def _override_get_db():
         yield db
 
+    async def _override_get_current_user():
+        yield CurrentUser(
+            auth_user_id=uuid.uuid4(),
+            role="technician",
+            full_name="Test Technician",
+        )
+
     app.dependency_overrides[get_db] = _override_get_db
+    app.dependency_overrides[get_current_user] = _override_get_current_user
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         yield client
