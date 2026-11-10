@@ -28,7 +28,9 @@ from schemas.maintenance_plan import (
     EquipmentMaintenancePlanResponse,
     EquipmentMaintenancePlanUpdate,
 )
+from schemas.equipment_document import EquipmentDocumentListResponse
 from schemas.service_order import (
+    ServiceOrderClose,
     ServiceOrderCreate,
     ServiceOrderListResponse,
     ServiceOrderResponse,
@@ -38,6 +40,7 @@ from schemas.service_order import (
     ServiceOrderUpdate,
 )
 from services.equipment_file_service import (
+    close_service_order,
     create_calibration,
     create_document_requirement,
     create_document_type,
@@ -59,6 +62,7 @@ from services.equipment_file_service import (
     get_document_types,
     get_equipment_document,
     get_equipment_documents,
+    get_equipment_documents_by_service_order,
     get_equipment_maintenance_plan,
     get_equipment_maintenance_plans,
     get_service_order,
@@ -344,6 +348,42 @@ async def update_service_order_endpoint(
     if not order:
         raise HTTPException(status_code=404, detail="Orden de servicio no encontrada")
     return order
+
+
+@router.post(
+    "/service-orders/{order_id}/close",
+    response_model=ServiceOrderResponse,
+)
+async def close_service_order_endpoint(
+    order_id: str,
+    data: ServiceOrderClose,
+    db: AsyncSession = Depends(get_db),
+):
+    order = await get_service_order(db, order_id)
+    if not order:
+        raise HTTPException(status_code=404, detail="Orden de servicio no encontrada")
+
+    try:
+        order = await close_service_order(db, order_id, data)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return order
+
+
+@router.get(
+    "/service-orders/{order_id}/documents",
+    response_model=EquipmentDocumentListResponse,
+)
+async def list_service_order_documents(
+    order_id: str, db: AsyncSession = Depends(get_db)
+):
+    order = await get_service_order(db, order_id)
+    if not order:
+        raise HTTPException(status_code=404, detail="Orden de servicio no encontrada")
+
+    items = await get_equipment_documents_by_service_order(db, order_id)
+    return {"items": items, "total": len(items), "skip": 0, "limit": len(items)}
 
 
 @router.delete("/service-orders/{order_id}", status_code=204)

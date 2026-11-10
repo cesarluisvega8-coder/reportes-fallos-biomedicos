@@ -37,8 +37,8 @@ class ServiceOrderBase(BaseModel):
     equipment_maintenance_plan_id: str | None = None
     status: str = "pending"
     scheduled_date: date | None = None
-    started_at: str | None = None
-    completed_at: str | None = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
     result_notes: str | None = None
     downtime_hours: float | None = None
 
@@ -65,6 +65,15 @@ class ServiceOrderFromTicketCreate(BaseModel):
     status: str = "pending"
     scheduled_date: date | None = None
     tasks: list[ServiceOrderTaskCreate] = []
+
+
+class ServiceOrderClose(BaseModel):
+    """Datos para cerrar/completar una orden de servicio."""
+
+    result_notes: str | None = None
+    downtime_hours: float | None = None
+    completed_at: datetime | None = None
+    close_ticket: bool = True
 
 
 class ServiceOrderResponse(ServiceOrderBase):

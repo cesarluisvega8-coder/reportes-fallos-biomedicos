@@ -27,6 +27,7 @@ from schemas.maintenance_plan import (
     EquipmentMaintenancePlanUpdate,
 )
 from schemas.service_order import (
+    ServiceOrderClose,
     ServiceOrderCreate,
     ServiceOrderFromTicketCreate,
     ServiceOrderTaskCreate,
@@ -552,9 +553,46 @@ async def create_service_order_from_ticket(
     return await create_service_order(db, order_data)
 
 
-async def get_service_orders_by_ticket(
-    db: AsyncSession, ticket_id: str
-) -> list[ServiceOrder]:
+async def close_service_order(
+    db: AsyncSession,
+    order_id: str,
+    data: "ServiceOrderClose",
+) -> ServiceOrder:
+    """Cierra una orden de servicio y, opcionalmente, el ticket vinculado.
+
+    Calcula el tiempo de respuesta del ticket si se cierra junto con la orden.
+    """
+    result = await db.execute(
+        select(ServiceOrder)
+        .options(joinedload(ServiceOrder.ticket))
+        .where(ServiceOrder.id == order_id)
+    )
+    order = result.scalar_one_or_none()
+    if not order:
+        raise ValueError("Orden de servicio no encontrada")
+
+    if order.status and order.status.lower() in ("completed", "cancelled"):
+        raise ValueError("La orden ya esta cerrada o cancelada")
+
+    completed_at = data.completed_at or datetime.now(timezone.utc)
+
+    order.status = "completed"
+    order.completed_at = completed_at
+    if data.result_notes is not None:
+        order.result_notes = data.result_notes
+    if data.downtime_hours is not None:
+        order.downtime_hours = data.downtime_hours
+
+    if data.close_ticket and order.ticket_id and order.ticket:
+        ticket = order.ticket
+        ticket.status = "CERRADO"
+        ticket.closed_at = completed_at
+        if ticket.created_at:
+            delta = ticket.closed_at - ticket.created_at
+            ticket.response_time_hours = round(delta.total_seconds() / 3600, 2)
+
+    await db.commit()
+
     result = await db.execute(
         select(ServiceOrder)
         .options(
@@ -563,39 +601,25 @@ async def get_service_orders_by_ticket(
             joinedload(ServiceOrder.maintenance_plan),
             selectinload(ServiceOrder.tasks),
         )
-        .where(ServiceOrder.ticket_id == ticket_id)
-        .order_by(ServiceOrder.created_at.desc())
+        .where(ServiceOrder.id == order_id)
+    )
+    return result.scalar_one()
+
+
+async def get_equipment_documents_by_service_order(
+    db: AsyncSession, order_id: str
+) -> list[EquipmentDocument]:
+    """Devuelve los documentos de equipo adjuntos a una orden de servicio (evidencia)."""
+    result = await db.execute(
+        select(EquipmentDocument)
+        .options(
+            joinedload(EquipmentDocument.equipment),
+            joinedload(EquipmentDocument.document_type),
+        )
+        .where(EquipmentDocument.service_order_id == order_id)
+        .order_by(EquipmentDocument.created_at.desc())
     )
     return result.scalars().all()
-
-
-async def create_service_order_from_ticket(
-    db: AsyncSession,
-    ticket_id: str,
-    data: "ServiceOrderFromTicketCreate",
-    ticket_equipment_id: str | None = None,
-) -> ServiceOrder:
-    """Crea una orden de servicio vinculada a un ticket.
-
-    Si no se provee equipment_id, hereda el del ticket cuando existe.
-    """
-    from schemas.service_order import ServiceOrderCreate
-
-    equipment_id = data.equipment_id or ticket_equipment_id
-    if not equipment_id:
-        raise ValueError("La orden de servicio requiere un equipment_id")
-
-    order_data = ServiceOrderCreate(
-        equipment_id=equipment_id,
-        order_type=data.order_type,
-        source="ticket",
-        ticket_id=ticket_id,
-        equipment_maintenance_plan_id=data.equipment_maintenance_plan_id,
-        status=data.status,
-        scheduled_date=data.scheduled_date,
-        tasks=data.tasks,
-    )
-    return await create_service_order(db, order_data)
 
 
 async def update_service_order(

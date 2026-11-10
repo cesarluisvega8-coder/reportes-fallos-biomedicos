@@ -22,6 +22,8 @@ from schemas.maintenance_plan import (
 from schemas.service_order import ServiceOrderCreate, ServiceOrderTaskCreate
 from schemas.calibration import CalibrationCreate
 from services.equipment_crud_service import create_equipment
+from services.ticket_service import create_ticket
+from schemas.ticket import TicketCreate
 
 
 @pytest_asyncio.fixture
@@ -59,7 +61,21 @@ async def _clean_equipment_file_data(db):
              "WHERE e.public_identifier LIKE 'EQ-FILE-%')")
     )
     await db.execute(
+        text("DELETE FROM equipment_documents WHERE service_order_id IN ("
+             "SELECT so.id FROM service_orders so JOIN equipment e ON e.id = so.equipment_id "
+             "WHERE e.public_identifier LIKE 'EQ-FILE-%')")
+    )
+    await db.execute(
         text("DELETE FROM service_orders WHERE equipment_id IN ("
+             "SELECT id FROM equipment WHERE public_identifier LIKE 'EQ-FILE-%')")
+    )
+    await db.execute(
+        text("DELETE FROM ticket_attachments WHERE ticket_id IN ("
+             "SELECT t.id FROM tickets t JOIN equipment e ON e.id = t.equipment_id "
+             "WHERE e.public_identifier LIKE 'EQ-FILE-%')")
+    )
+    await db.execute(
+        text("DELETE FROM tickets WHERE equipment_id IN ("
              "SELECT id FROM equipment WHERE public_identifier LIKE 'EQ-FILE-%')")
     )
     await db.execute(
@@ -289,6 +305,124 @@ async def test_service_order_crud(client, db):
 
     response = await client.delete(f"/api/equipment-file/service-orders/{order['id']}")
     assert response.status_code == 204
+
+
+async def test_service_order_close(client, db):
+    await _clean_equipment_file_data(db)
+    equipment_id, _ = await _seed_equipment_and_template(db)
+
+    response = await client.post(
+        "/api/equipment-file/service-orders",
+        json={
+            "equipment_id": equipment_id,
+            "order_type": "corrective",
+            "status": "in_progress",
+        },
+    )
+    assert response.status_code == 201
+    order = response.json()
+
+    response = await client.post(
+        f"/api/equipment-file/service-orders/{order['id']}/close",
+        json={
+            "result_notes": "Reparacion completada; se cambio modulo",
+            "downtime_hours": 3.5,
+            "close_ticket": False,
+        },
+    )
+    assert response.status_code == 200
+    closed = response.json()
+    assert closed["status"] == "completed"
+    assert closed["result_notes"] == "Reparacion completada; se cambio modulo"
+    assert closed["downtime_hours"] == 3.5
+    assert closed["completed_at"] is not None
+
+
+async def test_service_order_close_closes_linked_ticket(client, db):
+    await _clean_equipment_file_data(db)
+    equipment_id, _ = await _seed_equipment_and_template(db)
+
+    ticket = await create_ticket(
+        db,
+        TicketCreate(
+            equipment_id=equipment_id,
+            description="Fallo para cierre desde orden",
+            clinical_impact=4,
+            status="EN_PROGRESO",
+        ),
+    )
+
+    response = await client.post(
+        "/api/equipment-file/service-orders",
+        json={
+            "equipment_id": equipment_id,
+            "order_type": "corrective",
+            "ticket_id": ticket.id,
+            "status": "in_progress",
+        },
+    )
+    assert response.status_code == 201
+    order = response.json()
+
+    response = await client.post(
+        f"/api/equipment-file/service-orders/{order['id']}/close",
+        json={
+            "result_notes": "Ticket cerrado junto con la orden",
+            "close_ticket": True,
+        },
+    )
+    assert response.status_code == 200
+    closed_order = response.json()
+    assert closed_order["status"] == "completed"
+
+    response = await client.get(f"/api/tickets/{ticket.id}")
+    assert response.status_code == 200
+    closed_ticket = response.json()
+    assert closed_ticket["status"] == "CERRADO"
+    assert closed_ticket["closed_at"] is not None
+    assert closed_ticket["response_time_hours"] is not None
+
+
+async def test_service_order_documents_as_evidence(client, db):
+    await _clean_equipment_file_data(db)
+    equipment_id, _ = await _seed_equipment_and_template(db)
+
+    response = await client.post(
+        "/api/equipment-file/document-types",
+        json={"name": "TYPE-FILE-Evidencia", "requires_attachment": True},
+    )
+    doc_type_id = response.json()["id"]
+
+    response = await client.post(
+        "/api/equipment-file/service-orders",
+        json={
+            "equipment_id": equipment_id,
+            "order_type": "corrective",
+            "status": "in_progress",
+        },
+    )
+    assert response.status_code == 201
+    order = response.json()
+
+    response = await client.post(
+        "/api/equipment-file/documents",
+        json={
+            "equipment_id": equipment_id,
+            "document_type_id": doc_type_id,
+            "title": "Foto evidencia",
+            "storage_path": "https://example.com/evidence.jpg",
+            "service_order_id": order["id"],
+        },
+    )
+    assert response.status_code == 201
+    document = response.json()
+    assert document["service_order_id"] == order["id"]
+
+    response = await client.get(f"/api/equipment-file/service-orders/{order['id']}/documents")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert data["items"][0]["id"] == document["id"]
 
 
 async def test_calibration_crud(client, db):
