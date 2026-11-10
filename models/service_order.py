@@ -1,4 +1,5 @@
 from sqlalchemy import Column, String, DateTime, Text, Float, Date, ForeignKey
+from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from core.database import Base
@@ -27,3 +28,9 @@ class ServiceOrder(Base):
     created_by = Column(String, ForeignKey("staff_profiles.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    equipment = relationship("Equipment")
+    ticket = relationship("Ticket")
+    maintenance_plan = relationship("EquipmentMaintenancePlan")
+    tasks = relationship("ServiceOrderTask", cascade="all, delete-orphan")
+

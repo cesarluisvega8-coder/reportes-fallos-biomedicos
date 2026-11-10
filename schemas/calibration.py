@@ -1,7 +1,9 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
+
+from schemas.equipment import EquipmentResponse
 
 
 class CalibrationBase(BaseModel):
@@ -12,7 +14,7 @@ class CalibrationBase(BaseModel):
     next_calibration_date: date | None = None
     performed_by: str | None = None
     is_external: bool = False
-    result: str = "pending"
+    result: str = "pending"  # Valores validos: approved, conditional, rejected, pending
     result_notes: str | None = None
     measurements: dict[str, Any] | None = None
 
@@ -34,7 +36,16 @@ class CalibrationUpdate(BaseModel):
 class CalibrationResponse(CalibrationBase):
     id: str
     created_by: str | None = None
-    created_at: str | None = None
-    updated_at: str | None = None
+    created_at: datetime
+    updated_at: datetime | None = None
+
+    equipment: EquipmentResponse | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class CalibrationListResponse(BaseModel):
+    items: list[CalibrationResponse]
+    total: int
+    skip: int
+    limit: int

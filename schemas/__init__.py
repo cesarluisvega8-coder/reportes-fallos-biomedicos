@@ -1,7 +1,18 @@
 from schemas.user import AppUserCreate, AppUserUpdate, AppUserResponse
-from schemas.ticket import TicketCreate, TicketUpdate, TicketResponse
+from schemas.ticket import (
+    TicketCreate,
+    TicketDetailResponse,
+    TicketListResponse,
+    TicketResponse,
+    TicketUpdate,
+)
 from schemas.conversation import ReportSessionCreate, ReportSessionUpdate, ReportSessionResponse
-from schemas.equipment import EquipmentCreate, EquipmentResponse
+from schemas.equipment import (
+    EquipmentCreate,
+    EquipmentListResponse,
+    EquipmentResponse,
+    EquipmentUpdate,
+)
 from schemas.service import ServiceCreate, ServiceResponse
 from schemas.location import LocationCreate, LocationResponse
 
@@ -12,35 +23,42 @@ from schemas.staff_profile import (
     StaffProfileResponse,
 )
 from schemas.equipment_document import (
-    EquipmentDocumentTypeCreate,
-    EquipmentDocumentTypeUpdate,
-    EquipmentDocumentTypeResponse,
-    EquipmentDocumentRequirementCreate,
-    EquipmentDocumentRequirementUpdate,
-    EquipmentDocumentRequirementResponse,
     EquipmentDocumentCreate,
-    EquipmentDocumentUpdate,
+    EquipmentDocumentListResponse,
+    EquipmentDocumentRequirementCreate,
+    EquipmentDocumentRequirementListResponse,
+    EquipmentDocumentRequirementResponse,
+    EquipmentDocumentRequirementUpdate,
     EquipmentDocumentResponse,
+    EquipmentDocumentTypeCreate,
+    EquipmentDocumentTypeListResponse,
+    EquipmentDocumentTypeResponse,
+    EquipmentDocumentTypeUpdate,
+    EquipmentDocumentUpdate,
 )
 from schemas.maintenance_plan import (
+    EquipmentMaintenancePlanCreate,
+    EquipmentMaintenancePlanListResponse,
+    EquipmentMaintenancePlanResponse,
+    EquipmentMaintenancePlanUpdate,
     MaintenancePlanTemplateCreate,
-    MaintenancePlanTemplateUpdate,
+    MaintenancePlanTemplateListResponse,
     MaintenancePlanTemplateResponse,
     MaintenancePlanTemplateTaskResponse,
-    EquipmentMaintenancePlanCreate,
-    EquipmentMaintenancePlanUpdate,
-    EquipmentMaintenancePlanResponse,
+    MaintenancePlanTemplateUpdate,
 )
 from schemas.service_order import (
     ServiceOrderCreate,
-    ServiceOrderUpdate,
+    ServiceOrderListResponse,
     ServiceOrderResponse,
     ServiceOrderTaskCreate,
-    ServiceOrderTaskUpdate,
     ServiceOrderTaskResponse,
+    ServiceOrderTaskUpdate,
+    ServiceOrderUpdate,
 )
 from schemas.calibration import (
     CalibrationCreate,
-    CalibrationUpdate,
+    CalibrationListResponse,
     CalibrationResponse,
+    CalibrationUpdate,
 )

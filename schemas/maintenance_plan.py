@@ -1,6 +1,8 @@
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
+
+from schemas.equipment import EquipmentResponse
 
 
 class MaintenancePlanTemplateTaskBase(BaseModel):
@@ -41,8 +43,17 @@ class MaintenancePlanTemplateUpdate(BaseModel):
 class MaintenancePlanTemplateResponse(MaintenancePlanTemplateBase):
     id: str
     tasks: list[MaintenancePlanTemplateTaskResponse] = []
+    created_at: datetime
+    updated_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class MaintenancePlanTemplateListResponse(BaseModel):
+    items: list[MaintenancePlanTemplateResponse]
+    total: int
+    skip: int
+    limit: int
 
 
 class EquipmentMaintenancePlanBase(BaseModel):
@@ -69,5 +80,17 @@ class EquipmentMaintenancePlanUpdate(BaseModel):
 
 class EquipmentMaintenancePlanResponse(EquipmentMaintenancePlanBase):
     id: str
+    created_at: datetime
+    updated_at: datetime | None = None
+
+    equipment: EquipmentResponse | None = None
+    plan_template: MaintenancePlanTemplateResponse | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class EquipmentMaintenancePlanListResponse(BaseModel):
+    items: list[EquipmentMaintenancePlanResponse]
+    total: int
+    skip: int
+    limit: int

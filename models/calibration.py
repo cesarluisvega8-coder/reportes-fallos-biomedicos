@@ -1,5 +1,6 @@
 from sqlalchemy import Column, String, DateTime, Text, Date, Boolean, ForeignKey
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from core.database import Base
@@ -24,3 +25,8 @@ class Calibration(Base):
     created_by = Column(String, ForeignKey("staff_profiles.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    equipment = relationship("Equipment")
+    service_order = relationship("ServiceOrder")
+    document = relationship("EquipmentDocument")
+

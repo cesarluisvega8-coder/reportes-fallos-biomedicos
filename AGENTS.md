@@ -96,6 +96,19 @@ venv\Scripts\python.exe -m pytest tests/ -v
 - Async integration tests in `tests/test_integration.py` cover direct and QR reports (assigned, unassigned, partial assignment) and idempotency. `tests/conftest.py` loads `.env`, requires `TEST_DATABASE_URL`, and verifies its Supabase project ref differs from `DATABASE_URL`; it never falls back to the application database.
 - `tests/conftest.py` forces `WindowsSelectorEventLoopPolicy` on Windows so psycopg async tests can run.
 
+## Product Direction and Scope
+
+Use mature biomedical CMMS products such as Neovero as inspiration for workflows and usability, not as a feature checklist. This is an independently funded and developed project with one primary developer; keep the scope achievable, maintainable, and centered on the hospital's practical needs. Preserve the existing WhatsApp and QR reporting flow as an important entry point.
+
+The intended product direction is to connect the following five capabilities over time:
+1. A useful equipment record: QR/public identifier, location and responsible service, manufacturer/model/serial when available, criticality, and operating status.
+2. A complete report-to-work workflow: triage and technical priority, assignment, status, timestamps, work performed, evidence, and closure.
+3. A per-equipment history that brings together reports, service work, attachments, and relevant documents.
+4. Simple preventive maintenance: recurring intervals, due dates, basic checklists, and reminders or scheduled work generation.
+5. A small set of actionable indicators, such as open reports by priority, overdue work, response/resolution time, and preventive-maintenance completion.
+
+Prefer delivering this as a coherent vertical workflow—report an issue, relate it to an asset, manage the work, close it with evidence, and retain its history—before adding breadth. Treat advanced metrology/calibration calculations, full inventory and procurement, contracts, IoT/sensors, technovigilance, SSO, and predictive BI as out of scope unless the user explicitly reprioritizes them. These are future possibilities, not commitments for the current project.
+
 ## Gotchas
 
 - `report_sessions.temporary_data` is JSONB.

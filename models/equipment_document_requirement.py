@@ -1,4 +1,5 @@
 from sqlalchemy import Column, String, DateTime, Text, ForeignKey, UniqueConstraint
+from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from core.database import Base
@@ -20,3 +21,7 @@ class EquipmentDocumentRequirement(Base):
     __table_args__ = (
         UniqueConstraint("equipment_id", "document_type_id", name="uq_equipment_document_type"),
     )
+
+    equipment = relationship("Equipment")
+    document_type = relationship("EquipmentDocumentType")
+

@@ -1,6 +1,8 @@
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
+
+from schemas.equipment import EquipmentResponse
 
 
 class EquipmentDocumentTypeBase(BaseModel):
@@ -25,8 +27,17 @@ class EquipmentDocumentTypeUpdate(BaseModel):
 
 class EquipmentDocumentTypeResponse(EquipmentDocumentTypeBase):
     id: str
+    created_at: datetime
+    updated_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class EquipmentDocumentTypeListResponse(BaseModel):
+    items: list[EquipmentDocumentTypeResponse]
+    total: int
+    skip: int
+    limit: int
 
 
 class EquipmentDocumentRequirementBase(BaseModel):
@@ -47,8 +58,18 @@ class EquipmentDocumentRequirementUpdate(BaseModel):
 
 class EquipmentDocumentRequirementResponse(EquipmentDocumentRequirementBase):
     id: str
+    created_at: datetime
+    updated_at: datetime | None = None
+
+    equipment: EquipmentResponse | None = None
+    document_type: EquipmentDocumentTypeResponse | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class EquipmentDocumentRequirementListResponse(BaseModel):
+    items: list[EquipmentDocumentRequirementResponse]
+    total: int
 
 
 class EquipmentDocumentBase(BaseModel):
@@ -80,7 +101,17 @@ class EquipmentDocumentUpdate(BaseModel):
 class EquipmentDocumentResponse(EquipmentDocumentBase):
     id: str
     uploaded_by: str | None = None
-    created_at: str | None = None
-    updated_at: str | None = None
+    created_at: datetime
+    updated_at: datetime | None = None
+
+    equipment: EquipmentResponse | None = None
+    document_type: EquipmentDocumentTypeResponse | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class EquipmentDocumentListResponse(BaseModel):
+    items: list[EquipmentDocumentResponse]
+    total: int
+    skip: int
+    limit: int

@@ -1,4 +1,5 @@
 from sqlalchemy import Column, String, DateTime, Text, Float, ForeignKey, Integer
+from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from core.database import Base
@@ -38,3 +39,9 @@ class Ticket(Base):
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    reporter = relationship("AppUser", foreign_keys=[reported_by])
+    assignee = relationship("AppUser", foreign_keys=[assigned_to])
+    equipment = relationship("Equipment")
+    service = relationship("Service")
+    location = relationship("Location")

@@ -1,9 +1,15 @@
-from pydantic import BaseModel
 from datetime import datetime
+
+from pydantic import BaseModel
+
+from schemas.equipment import EquipmentResponse
+from schemas.location import LocationResponse
+from schemas.service import ServiceResponse
+from schemas.user import AppUserResponse
 
 
 class TicketCreate(BaseModel):
-    ticket_number: str
+    ticket_number: str | None = None  # Se genera automaticamente en el servicio
     equipment_id: str | None = None
     reported_by: str | None = None
     service_id: str | None = None
@@ -51,3 +57,21 @@ class TicketResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class TicketDetailResponse(TicketResponse):
+    """Ticket con sus relaciones completas para la ficha/detalle."""
+
+    reporter: AppUserResponse | None = None
+    equipment: EquipmentResponse | None = None
+    service: ServiceResponse | None = None
+    location: LocationResponse | None = None
+
+
+class TicketListResponse(BaseModel):
+    """Respuesta paginada de tickets para el portal."""
+
+    items: list[TicketResponse]
+    total: int
+    skip: int
+    limit: int

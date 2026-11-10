@@ -1,12 +1,14 @@
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
+
+from schemas.equipment import EquipmentResponse
 
 
 class ServiceOrderTaskBase(BaseModel):
     description: str
     is_completed: bool = False
-    completed_at: str | None = None
+    completed_at: datetime | None = None
     completed_by: str | None = None
     notes: str | None = None
     order_index: int = 0
@@ -61,7 +63,16 @@ class ServiceOrderResponse(ServiceOrderBase):
     assisted_by: str | None = None
     created_by: str | None = None
     tasks: list[ServiceOrderTaskResponse] = []
-    created_at: str | None = None
-    updated_at: str | None = None
+    created_at: datetime
+    updated_at: datetime | None = None
+
+    equipment: EquipmentResponse | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ServiceOrderListResponse(BaseModel):
+    items: list[ServiceOrderResponse]
+    total: int
+    skip: int
+    limit: int
