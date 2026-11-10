@@ -82,6 +82,7 @@ from routes.webhook import router as webhook_router
 from routes.tickets import router as tickets_router
 from routes.equipment import router as equipment_router
 from routes.equipment_file import router as equipment_file_router
+from routes.dashboard import router as dashboard_router
 from routes.health import router as health_router
 
 
@@ -104,6 +105,7 @@ app.include_router(webhook_router)
 app.include_router(tickets_router)
 app.include_router(equipment_router)
 app.include_router(equipment_file_router)
+app.include_router(dashboard_router)
 app.include_router(health_router)
 
 

@@ -82,8 +82,13 @@ async def test_complete_direct_report_flow(db):
     r = await process_message(db, phone, "SI")
     assert "reporte enviado" in r["text"].lower()
 
-    result = await db.execute(select(Ticket).where(Ticket.reported_by.is_not(None)))
-    ticket = result.scalar_one_or_none()
+    result = await db.execute(
+        select(Ticket)
+        .join(AppUser, Ticket.reported_by == AppUser.id)
+        .where(AppUser.phone_number == phone)
+        .order_by(Ticket.created_at.desc())
+    )
+    ticket = result.scalars().first()
     assert ticket is not None
     assert ticket.ticket_number.startswith("INC-")
     assert ticket.clinical_impact == 5
