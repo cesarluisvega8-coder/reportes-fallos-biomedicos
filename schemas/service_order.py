@@ -56,6 +56,17 @@ class ServiceOrderUpdate(BaseModel):
     downtime_hours: float | None = None
 
 
+class ServiceOrderFromTicketCreate(BaseModel):
+    """Datos para crear una orden de servicio vinculada a un ticket."""
+
+    order_type: str
+    equipment_id: str | None = None
+    equipment_maintenance_plan_id: str | None = None
+    status: str = "pending"
+    scheduled_date: date | None = None
+    tasks: list[ServiceOrderTaskCreate] = []
+
+
 class ServiceOrderResponse(ServiceOrderBase):
     id: str
     order_number: str

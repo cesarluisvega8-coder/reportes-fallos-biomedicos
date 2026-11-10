@@ -4,7 +4,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_db
+from schemas.service_order import (
+    ServiceOrderFromTicketCreate,
+    ServiceOrderListResponse,
+    ServiceOrderResponse,
+)
 from schemas.ticket import TicketDetailResponse, TicketListResponse, TicketResponse, TicketUpdate
+from services.equipment_file_service import (
+    create_service_order_from_ticket,
+    get_service_orders_by_ticket,
+)
 from services.ticket_service import get_ticket, get_tickets, update_ticket
 
 router = APIRouter(prefix="/api/tickets", tags=["tickets"])
@@ -56,3 +65,52 @@ async def update_ticket_endpoint(
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket no encontrado")
     return ticket
+
+
+@router.post(
+    "/{ticket_id}/service-orders",
+    response_model=ServiceOrderResponse,
+    status_code=201,
+)
+async def create_service_order_from_ticket_endpoint(
+    ticket_id: str,
+    data: ServiceOrderFromTicketCreate,
+    db: AsyncSession = Depends(get_db),
+):
+    ticket = await get_ticket(db, ticket_id)
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket no encontrado")
+
+    if data.equipment_id and ticket.equipment_id and data.equipment_id != ticket.equipment_id:
+        raise HTTPException(
+            status_code=400,
+            detail="El equipo de la orden no coincide con el equipo del ticket",
+        )
+
+    try:
+        order = await create_service_order_from_ticket(
+            db, ticket_id, data, ticket_equipment_id=ticket.equipment_id
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # Al crear una orden de servicio, mover el ticket a EN_PROGRESO si aun esta ABIERTO
+    if ticket.status and ticket.status.upper() == "ABIERTO":
+        await update_ticket(db, ticket_id, TicketUpdate(status="EN_PROGRESO"))
+
+    return order
+
+
+@router.get(
+    "/{ticket_id}/service-orders",
+    response_model=ServiceOrderListResponse,
+)
+async def list_service_orders_by_ticket(
+    ticket_id: str, db: AsyncSession = Depends(get_db)
+):
+    ticket = await get_ticket(db, ticket_id)
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket no encontrado")
+
+    items = await get_service_orders_by_ticket(db, ticket_id)
+    return {"items": items, "total": len(items), "skip": 0, "limit": len(items)}

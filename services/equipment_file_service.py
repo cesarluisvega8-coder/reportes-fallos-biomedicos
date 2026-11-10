@@ -28,6 +28,7 @@ from schemas.maintenance_plan import (
 )
 from schemas.service_order import (
     ServiceOrderCreate,
+    ServiceOrderFromTicketCreate,
     ServiceOrderTaskCreate,
     ServiceOrderTaskUpdate,
     ServiceOrderUpdate,
@@ -503,6 +504,98 @@ async def get_service_orders(
         .limit(limit)
     )
     return result.scalars().all(), total
+
+
+async def get_service_orders_by_ticket(
+    db: AsyncSession, ticket_id: str
+) -> list[ServiceOrder]:
+    result = await db.execute(
+        select(ServiceOrder)
+        .options(
+            joinedload(ServiceOrder.equipment),
+            joinedload(ServiceOrder.ticket),
+            joinedload(ServiceOrder.maintenance_plan),
+            selectinload(ServiceOrder.tasks),
+        )
+        .where(ServiceOrder.ticket_id == ticket_id)
+        .order_by(ServiceOrder.created_at.desc())
+    )
+    return result.scalars().all()
+
+
+async def create_service_order_from_ticket(
+    db: AsyncSession,
+    ticket_id: str,
+    data: "ServiceOrderFromTicketCreate",
+    ticket_equipment_id: str | None = None,
+) -> ServiceOrder:
+    """Crea una orden de servicio vinculada a un ticket.
+
+    Si no se provee equipment_id, hereda el del ticket cuando existe.
+    """
+    from schemas.service_order import ServiceOrderCreate
+
+    equipment_id = data.equipment_id or ticket_equipment_id
+    if not equipment_id:
+        raise ValueError("La orden de servicio requiere un equipment_id")
+
+    order_data = ServiceOrderCreate(
+        equipment_id=equipment_id,
+        order_type=data.order_type,
+        source="ticket",
+        ticket_id=ticket_id,
+        equipment_maintenance_plan_id=data.equipment_maintenance_plan_id,
+        status=data.status,
+        scheduled_date=data.scheduled_date,
+        tasks=data.tasks,
+    )
+    return await create_service_order(db, order_data)
+
+
+async def get_service_orders_by_ticket(
+    db: AsyncSession, ticket_id: str
+) -> list[ServiceOrder]:
+    result = await db.execute(
+        select(ServiceOrder)
+        .options(
+            joinedload(ServiceOrder.equipment),
+            joinedload(ServiceOrder.ticket),
+            joinedload(ServiceOrder.maintenance_plan),
+            selectinload(ServiceOrder.tasks),
+        )
+        .where(ServiceOrder.ticket_id == ticket_id)
+        .order_by(ServiceOrder.created_at.desc())
+    )
+    return result.scalars().all()
+
+
+async def create_service_order_from_ticket(
+    db: AsyncSession,
+    ticket_id: str,
+    data: "ServiceOrderFromTicketCreate",
+    ticket_equipment_id: str | None = None,
+) -> ServiceOrder:
+    """Crea una orden de servicio vinculada a un ticket.
+
+    Si no se provee equipment_id, hereda el del ticket cuando existe.
+    """
+    from schemas.service_order import ServiceOrderCreate
+
+    equipment_id = data.equipment_id or ticket_equipment_id
+    if not equipment_id:
+        raise ValueError("La orden de servicio requiere un equipment_id")
+
+    order_data = ServiceOrderCreate(
+        equipment_id=equipment_id,
+        order_type=data.order_type,
+        source="ticket",
+        ticket_id=ticket_id,
+        equipment_maintenance_plan_id=data.equipment_maintenance_plan_id,
+        status=data.status,
+        scheduled_date=data.scheduled_date,
+        tasks=data.tasks,
+    )
+    return await create_service_order(db, order_data)
 
 
 async def update_service_order(

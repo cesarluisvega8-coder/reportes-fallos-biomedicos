@@ -49,6 +49,7 @@ from schemas.maintenance_plan import (
 )
 from schemas.service_order import (
     ServiceOrderCreate,
+    ServiceOrderFromTicketCreate,
     ServiceOrderListResponse,
     ServiceOrderResponse,
     ServiceOrderTaskCreate,

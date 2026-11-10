@@ -47,6 +47,31 @@ async def _clean_ticket_test_data(db):
 
     await db.execute(
         text(
+            f"DELETE FROM service_order_tasks WHERE service_order_id IN ("
+            f"SELECT so.id FROM service_orders so JOIN tickets t ON t.id = so.ticket_id "
+            f"JOIN app_users u ON u.id = t.reported_by "
+            f"WHERE u.phone_number LIKE ANY(ARRAY[{prefixes}])"
+            f")"
+        )
+    )
+    await db.execute(
+        text(
+            f"DELETE FROM service_orders WHERE ticket_id IN ("
+            f"SELECT t.id FROM tickets t JOIN app_users u ON u.id = t.reported_by "
+            f"WHERE u.phone_number LIKE ANY(ARRAY[{prefixes}])"
+            f")"
+        )
+    )
+    await db.execute(
+        text(
+            f"DELETE FROM ticket_attachments WHERE ticket_id IN ("
+            f"SELECT t.id FROM tickets t JOIN app_users u ON u.id = t.reported_by "
+            f"WHERE u.phone_number LIKE ANY(ARRAY[{prefixes}])"
+            f")"
+        )
+    )
+    await db.execute(
+        text(
             f"DELETE FROM tickets WHERE reported_by IN ("
             f"SELECT id FROM app_users WHERE phone_number LIKE ANY(ARRAY[{prefixes}])"
             f")"
@@ -244,3 +269,51 @@ async def test_close_ticket_sets_closed_at_and_response_time(client, db):
     assert ticket["closed_at"] is not None
     assert ticket["response_time_hours"] is not None
     assert ticket["response_time_hours"] >= 4.0
+
+
+async def test_create_service_order_from_ticket(client, db):
+    await _clean_ticket_test_data(db)
+    ids = await _seed_ticket_data(db)
+
+    response = await client.post(
+        f"/api/tickets/{ids['ticket_open_id']}/service-orders",
+        json={
+            "order_type": "corrective",
+            "status": "pending",
+            "tasks": [{"description": "Revisar modulo de presion", "order_index": 1}],
+        },
+    )
+    assert response.status_code == 201
+    order = response.json()
+    assert order["order_number"].startswith("OS-")
+    assert order["ticket_id"] == ids["ticket_open_id"]
+    assert order["equipment_id"] == ids["equipment_id"]
+    assert order["source"] == "ticket"
+    assert len(order["tasks"]) == 1
+
+    # El ticket debe haber pasado a EN_PROGRESO
+    response = await client.get(f"/api/tickets/{ids['ticket_open_id']}")
+    assert response.status_code == 200
+    assert response.json()["status"] == "EN_PROGRESO"
+
+    # Listar ordenes del ticket
+    response = await client.get(f"/api/tickets/{ids['ticket_open_id']}/service-orders")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert data["items"][0]["id"] == order["id"]
+
+
+async def test_create_service_order_from_ticket_rejects_mismatched_equipment(client, db):
+    await _clean_ticket_test_data(db)
+    ids = await _seed_ticket_data(db)
+
+    other_equipment_id = str(uuid.uuid4())
+    response = await client.post(
+        f"/api/tickets/{ids['ticket_open_id']}/service-orders",
+        json={
+            "order_type": "corrective",
+            "equipment_id": other_equipment_id,
+        },
+    )
+    assert response.status_code == 400
