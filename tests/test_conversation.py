@@ -109,6 +109,29 @@ def test_description_validate():
     assert state.validate_response("fal", {}) != True
 
 
+def test_description_welcome_includes_qr_equipment_context():
+    state = WaitingDescriptionState()
+    context = "Equipo identificado: *Desfibrilador Demo* (Servicio: Urgencias Demo, Ubicación: Triage Demo)."
+
+    result = state.get_welcome_message({"qr_equipment_summary": context})
+
+    assert result == (
+        "Equipo identificado: *Desfibrilador Demo* (Servicio: Urgencias Demo, Ubicación: Triage Demo)."
+        "\n\nDescriba brevemente la falla que presenta el equipo."
+    )
+
+
+def test_new_reporter_name_prompt_does_not_precede_with_qr_equipment_context():
+    state = RegisterNameState()
+
+    result = state.get_welcome_message({
+        "qr_equipment_summary": "Equipo identificado: *Desfibrilador Demo*."
+    })
+
+    assert "nombre completo" in result.lower()
+    assert "equipo identificado" not in result.lower()
+
+
 def test_photo_validate_requires_image():
     state = WaitingPhotoState()
     assert state.validate_response("cualquier cosa", {}) != True

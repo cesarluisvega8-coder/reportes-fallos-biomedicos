@@ -16,6 +16,7 @@ async def _generate_ticket_number(db: AsyncSession) -> str:
         select(Ticket.ticket_number)
         .where(Ticket.ticket_number.like(f"{prefix}%"))
         .order_by(Ticket.ticket_number.desc())
+        .limit(1)
     )
     last = result.scalar_one_or_none()
 

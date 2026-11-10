@@ -80,7 +80,11 @@ class WaitingDescriptionState(ConversationStateBase):
     name = "WAITING_DESCRIPTION"
 
     def get_welcome_message(self, data: dict) -> str:
-        return "Describa brevemente la falla que presenta el equipo."
+        prompt = "Describa brevemente la falla que presenta el equipo."
+        equipment_summary = data.get("qr_equipment_summary")
+        if equipment_summary:
+            return f"{equipment_summary}\n\n{prompt}"
+        return prompt
 
     def validate_response(self, response: str, data: dict) -> bool | str:
         if len(response.strip()) >= 5:

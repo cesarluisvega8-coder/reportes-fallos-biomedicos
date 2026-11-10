@@ -66,7 +66,7 @@ WhatsApp User -> Meta Cloud API -> Cloudflare Tunnel (trycloudflare.com)
 ## Conversation Flow
 
 Two entry points:
-1. **QR scan**: user sends `REPORTE_EQ:<public_identifier>`. For an active equipment record, the flow silently links the equipment and loads its current service/location assignment. It asks only for missing service/location data and skips the equipment-name question. If the reporter is new, collect their name and position first. A QR equipment with no assignment still skips the equipment-name question. An unknown QR continues like a direct report, without linking an equipment record.
+1. **QR scan**: user sends `REPORTE_EQ:<public_identifier>`. For an active equipment record, the flow silently links the equipment and loads its current service/location assignment. It asks only for missing service/location data and skips the equipment-name question. A known reporter sees the equipment and assignment context alongside the next prompt; a new reporter starts with the name question, then sees the equipment context when the flow reaches the failure description. A QR equipment with no assignment still skips the equipment-name question. An unknown QR continues like a direct report, without linking an equipment record.
 2. **Direct report**: user sends any message; collect service/area, location, and equipment name as free text.
 
 Both paths then collect: failure description → mandatory photo → clinical impact 1-5 → operational status → confirmation. Do not add questions about patients or staff involved in the incident.

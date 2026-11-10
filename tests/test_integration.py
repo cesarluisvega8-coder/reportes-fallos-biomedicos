@@ -254,8 +254,10 @@ async def test_new_reporter_profile_is_saved_after_qr_registration(db):
 
     response = await _handle_qr(db, phone, "REPORTE_EQ:EQ-TEST-004")
     assert "nombre completo" in response["text"].lower()
+    assert "equipo identificado" not in response["text"].lower()
     await process_message(db, phone, "Ana Perez")
     response = await process_message(db, phone, "Enfermera")
+    assert "equipo identificado" in response["text"].lower()
     assert "describa" in response["text"].lower()
 
     result = await db.execute(select(AppUser).where(AppUser.phone_number == phone))

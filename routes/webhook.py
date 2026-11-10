@@ -202,6 +202,20 @@ async def _handle_qr(db: AsyncSession, phone_number: str, text: str) -> dict:
             temp_data["location_id"] = details.get("location_id")
             temp_data["equipment_location"] = details["location_name"]
 
+        assignment_parts = []
+        if details.get("service_name"):
+            assignment_parts.append(f"Servicio: {details['service_name']}")
+        if details.get("location_name"):
+            assignment_parts.append(f"Ubicación: {details['location_name']}")
+        if assignment_parts:
+            temp_data["qr_equipment_summary"] = (
+                f"Equipo identificado: *{details['equipment_name']}* ({', '.join(assignment_parts)})."
+            )
+        else:
+            temp_data["qr_equipment_summary"] = (
+                f"Equipo identificado: *{details['equipment_name']}*, pero no tiene servicio ni ubicación asignados."
+            )
+
     # Determinar el primer estado que falte por preguntar
     if not user.full_name:
         initial_state = "WAITING_REGISTER_NAME"
@@ -225,23 +239,15 @@ async def _handle_qr(db: AsyncSession, phone_number: str, text: str) -> dict:
     handler = STATES.get(initial_state)
     base_welcome = handler.get_welcome_message(temp_data)
 
-    if details:
-        assignment_parts = []
-        if details.get("service_name"):
-            assignment_parts.append(f"Servicio: {details['service_name']}")
-        if details.get("location_name"):
-            assignment_parts.append(f"Ubicación: {details['location_name']}")
-
-        if assignment_parts:
-            welcome_text = (
-                f"Equipo identificado: *{details['equipment_name']}* ({', '.join(assignment_parts)})."
-                f"\n\n{base_welcome}"
-            )
-        else:
-            welcome_text = (
-                f"Equipo identificado: *{details['equipment_name']}*, pero no tiene servicio ni ubicación asignados.\n\n"
-                f"{base_welcome}"
-            )
+    if details and not user.full_name:
+        # Para nuevos reportantes, empezar con el registro; el contexto QR
+        # se mostrará cuando el flujo llegue a la descripción.
+        welcome_text = base_welcome
+    elif details and initial_state == "WAITING_DESCRIPTION":
+        # WaitingDescriptionState incluye el contexto QR en su bienvenida.
+        welcome_text = base_welcome
+    elif details:
+        welcome_text = f"{temp_data['qr_equipment_summary']}\n\n{base_welcome}"
     else:
         welcome_text = (
             "No se encontró un equipo con esa referencia. Continuaremos sin equipo.\n\n"
