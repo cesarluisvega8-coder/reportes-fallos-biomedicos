@@ -50,9 +50,11 @@ WhatsApp User -> Meta Cloud API -> Cloudflare Tunnel (trycloudflare.com)
 
 - **Supabase PostgreSQL** via `psycopg[binary]` (NOT asyncpg — incompatible with Python 3.14).
 - Connection pooler on port 6543 (PgBouncer transaction mode). Engine uses `connect_args={"prepare_threshold": None}`, `pool_pre_ping=True`, and `pool_recycle=600` to avoid stale connections and duplicate prepared-statement errors.
-- **No migrations, no `create_all()`.** Tables must be created manually by running `schema_fase1.sql` in Supabase before first run.
+- **No migrations, no `create_all()`.** Tables must be created manually by running `schema_fase1.sql` and then `schema_fase2.sql` in Supabase before first run.
+- Both schema scripts enable RLS on public tables and define no direct-client policies yet. App access is through the trusted FastAPI backend; do not expose the service-role key or enable broad Data API policies.
 - Phase 1 tables: `app_users`, `services`, `locations`, `equipment`, `equipment_assignments`, `report_sessions`, `whatsapp_inbound_messages`, `tickets`, `ticket_attachments`. All PKs are Python-generated UUID strings.
-- `app_users` is separate from Supabase `auth.users`.
+- Phase 2 tables: `staff_profiles`, `equipment_document_types`, `equipment_document_requirements`, `equipment_documents`, `maintenance_plan_templates`, `maintenance_plan_template_tasks`, `equipment_maintenance_plans`, `service_orders`, `service_order_tasks`, `calibrations`.
+- `app_users` is separate from Supabase `auth.users`; `staff_profiles` links portal users to `auth.users`.
 - `tickets.clinical_impact` is `INTEGER 1-5`. Technical priority is a separate `priority` field assigned later.
 - `response_time_hours` column is `double precision`.
 - Session uses `expire_on_commit=False` (async pattern).
@@ -91,7 +93,7 @@ venv\Scripts\python.exe -m pytest tests/ -v
 ```
 
 - Unit tests in `tests/test_conversation.py` cover state validation and QR prefilled-field transitions.
-- Async integration tests in `tests/test_integration.py` cover direct and QR reports (assigned, unassigned, partial assignment) and idempotency. **These only run if `TEST_DATABASE_URL` is configured**; it must point to a dedicated test database, never production. Otherwise they are skipped.
+- Async integration tests in `tests/test_integration.py` cover direct and QR reports (assigned, unassigned, partial assignment) and idempotency. `tests/conftest.py` loads `.env`, requires `TEST_DATABASE_URL`, and verifies its Supabase project ref differs from `DATABASE_URL`; it never falls back to the application database.
 - `tests/conftest.py` forces `WindowsSelectorEventLoopPolicy` on Windows so psycopg async tests can run.
 
 ## Gotchas

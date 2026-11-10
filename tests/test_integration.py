@@ -29,8 +29,8 @@ async def _clean_test_data(db):
     """
     placeholders = ", ".join([f"'{p}%'" for p in TEST_PHONE_PREFIXES])
 
-    await db.execute(text(f"DELETE FROM ticket_attachments WHERE ticket_id IN (SELECT id FROM tickets WHERE whatsapp_number LIKE ANY(ARRAY[{placeholders}]))"))
-    await db.execute(text(f"DELETE FROM tickets WHERE whatsapp_number LIKE ANY(ARRAY[{placeholders}])"))
+    await db.execute(text(f"DELETE FROM ticket_attachments WHERE ticket_id IN (SELECT t.id FROM tickets t JOIN app_users u ON u.id = t.reported_by WHERE u.phone_number LIKE ANY(ARRAY[{placeholders}]))"))
+    await db.execute(text(f"DELETE FROM tickets WHERE reported_by IN (SELECT id FROM app_users WHERE phone_number LIKE ANY(ARRAY[{placeholders}]))"))
     await db.execute(text(f"DELETE FROM whatsapp_inbound_messages WHERE whatsapp_number LIKE ANY(ARRAY[{placeholders}])"))
     await db.execute(text(f"DELETE FROM report_sessions WHERE whatsapp_number LIKE ANY(ARRAY[{placeholders}])"))
     await db.execute(text("DELETE FROM equipment_assignments WHERE equipment_id IN (SELECT id FROM equipment WHERE public_identifier LIKE 'EQ-TEST-%')"))

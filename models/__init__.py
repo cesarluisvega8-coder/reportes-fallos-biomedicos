@@ -7,3 +7,15 @@ from models.report_session import ReportSession
 from models.whatsapp_inbound_message import WhatsAppInboundMessage
 from models.ticket import Ticket
 from models.ticket_attachment import TicketAttachment
+
+# Fase 2: activo biomédico, documentos, mantenimiento y calibraciones
+from models.staff_profile import StaffProfile
+from models.equipment_document_type import EquipmentDocumentType
+from models.equipment_document_requirement import EquipmentDocumentRequirement
+from models.equipment_document import EquipmentDocument
+from models.maintenance_plan_template import MaintenancePlanTemplate
+from models.maintenance_plan_template_task import MaintenancePlanTemplateTask
+from models.equipment_maintenance_plan import EquipmentMaintenancePlan
+from models.service_order import ServiceOrder
+from models.service_order_task import ServiceOrderTask
+from models.calibration import Calibration

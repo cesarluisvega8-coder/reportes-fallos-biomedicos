@@ -2,11 +2,6 @@
 -- No incluye órdenes de trabajo, intervenciones, mantenimiento ni auditoría.
 -- Todas las PKs son cadenas generadas por Python (UUIDs como TEXT).
 
--- Eliminar tablas antiguas de prueba (sin datos productivos)
-DROP TABLE IF EXISTS conversation_states CASCADE;
-DROP TABLE IF EXISTS tickets CASCADE;
-DROP TABLE IF EXISTS users CASCADE;
-
 -- Reportantes de WhatsApp (separados de auth.users de Supabase)
 CREATE TABLE IF NOT EXISTS app_users (
     id TEXT PRIMARY KEY,
@@ -137,3 +132,15 @@ CREATE TABLE IF NOT EXISTS ticket_attachments (
     uploaded_by TEXT REFERENCES app_users(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Las tablas publicadas usan el backend FastAPI como único acceso de aplicación.
+-- Sin políticas, anon/authenticated no acceden directamente mediante la Data API.
+ALTER TABLE app_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE services ENABLE ROW LEVEL SECURITY;
+ALTER TABLE locations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE equipment ENABLE ROW LEVEL SECURITY;
+ALTER TABLE equipment_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE report_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE whatsapp_inbound_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tickets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ticket_attachments ENABLE ROW LEVEL SECURITY;
