@@ -46,6 +46,8 @@ WhatsApp User -> Meta Cloud API -> Cloudflare Tunnel (trycloudflare.com)
 - `services/equipment_service.py` — Lookups equipment by public QR identifier.
 - `core/auth.py` — JWT validation against Supabase Auth, `CurrentUser`, and role guards (`require_roles`, `require_admin`, `require_biomedical`, `require_technician_or_higher`).
 - `routes/staff_profiles.py` — Portal user profile management (admin creates profiles; users read their own).
+- `routes/config.py` — Public config endpoint exposing `supabase_url` and `supabase_anon_key` to the frontend.
+- `static/` — Minimal vanilla JS SPA portal: login (Supabase Auth), dashboard, ticket list, and ticket detail with linked service orders.
 - `states/` — FSM state handlers. Each defines `validate_response`, `process_response`, `get_next_state`, optionally `get_buttons`/`get_list_options`.
 
 ## Database

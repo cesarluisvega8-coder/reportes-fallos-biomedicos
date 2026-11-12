@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Portal Biomédico</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
+</head>
+<body>
+    <div id="app">
+        <div id="loading" class="center">
+            <p>Cargando...</p>
+        </div>
+
+        <div id="login-view" class="view hidden">
+            <div class="login-box">
+                <h1>Portal Biomédico</h1>
+                <p>Inicie sesión con su cuenta del hospital</p>
+                <form id="login-form">
+                    <label>
+                        Correo
+                        <input type="email" id="login-email" required autocomplete="email">
+                    </label>
+                    <label>
+                        Contraseña
+                        <input type="password" id="login-password" required autocomplete="current-password">
+                    </label>
+                    <button type="submit">Ingresar</button>
+                </form>
+                <p id="login-error" class="error hidden"></p>
+            </div>
+        </div>
+
+        <div id="main-view" class="view hidden">
+            <header>
+                <nav>
+                    <span class="brand">Portal Biomédico</span>
+                    <button class="nav-btn" data-page="dashboard">Dashboard</button>
+                    <button class="nav-btn" data-page="tickets">Tickets</button>
+                    <button id="logout-btn">Cerrar sesión</button>
+                </nav>
+                <div class="user-info">
+                    <span id="user-name"></span>
+                    <span id="user-role" class="role-badge"></span>
+                </div>
+            </header>
+
+            <main>
+                <section id="page-dashboard" class="page">
+                    <h2>Dashboard</h2>
+                    <div id="dashboard-summary" class="cards"></div>
+                    <h3>Tickets abiertos por prioridad</h3>
+                    <div id="dashboard-priorities" class="list"></div>
+                </section>
+
+                <section id="page-tickets" class="page hidden">
+                    <h2>Tickets</h2>
+                    <div id="tickets-list" class="list"></div>
+                    <div id="ticket-detail" class="hidden detail-box">
+                        <button id="back-to-tickets" class="link">← Volver al listado</button>
+                        <div id="ticket-detail-content"></div>
+                        <h4>Órdenes de servicio</h4>
+                        <div id="ticket-orders" class="list"></div>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
