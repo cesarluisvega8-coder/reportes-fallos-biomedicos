@@ -1,5 +1,7 @@
 from models.user import AppUser
 from models.equipment import Equipment
+from models.equipment_type import EquipmentType
+from models.headquarter import Headquarter
 from models.service import Service
 from models.location import Location
 from models.equipment_assignment import EquipmentAssignment
@@ -18,4 +20,8 @@ from models.maintenance_plan_template_task import MaintenancePlanTemplateTask
 from models.equipment_maintenance_plan import EquipmentMaintenancePlan
 from models.service_order import ServiceOrder
 from models.service_order_task import ServiceOrderTask
+from models.service_order_phase import ServiceOrderPhase
 from models.calibration import Calibration
+
+# Fase 5: histórico de cambios de estado operativo
+from models.equipment_status_history import EquipmentStatusHistory

@@ -93,10 +93,12 @@ async def download_media(media_id: str) -> bytes:
             f"https://graph.facebook.com/{settings.whatsapp_api_version}/{media_id}",
             headers={"Authorization": f"Bearer {settings.whatsapp_token}"},
         )
+        media_response.raise_for_status()
         media_url = media_response.json()["url"]
 
         file_response = await client.get(
             media_url,
             headers={"Authorization": f"Bearer {settings.whatsapp_token}"},
         )
+        file_response.raise_for_status()
         return file_response.content

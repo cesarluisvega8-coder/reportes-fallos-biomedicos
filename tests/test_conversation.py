@@ -109,16 +109,13 @@ def test_description_validate():
     assert state.validate_response("fal", {}) != True
 
 
-def test_description_welcome_includes_qr_equipment_context():
+def test_description_does_not_repeat_qr_equipment_context_from_an_existing_session():
     state = WaitingDescriptionState()
     context = "Equipo identificado: *Desfibrilador Demo* (Servicio: Urgencias Demo, Ubicación: Triage Demo)."
 
     result = state.get_welcome_message({"qr_equipment_summary": context})
 
-    assert result == (
-        "Equipo identificado: *Desfibrilador Demo* (Servicio: Urgencias Demo, Ubicación: Triage Demo)."
-        "\n\nDescriba brevemente la falla que presenta el equipo."
-    )
+    assert result == "Describa brevemente la falla que presenta el equipo."
 
 
 def test_new_reporter_name_prompt_does_not_precede_with_qr_equipment_context():

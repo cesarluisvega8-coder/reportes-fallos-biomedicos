@@ -3,10 +3,11 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.auth import CurrentUser, get_current_user, require_admin
+from core.auth import CurrentUser, get_current_user, require_admin, require_technician_or_higher
 from core.database import get_db
 from schemas.staff_profile import (
     StaffProfileCreate,
+    StaffProfileListResponse,
     StaffProfileResponse,
     StaffProfileUpdate,
 )
@@ -14,6 +15,7 @@ from services.staff_profile_service import (
     create_staff_profile,
     get_staff_profile,
     get_staff_profile_by_auth_user_id,
+    get_staff_profiles,
     update_staff_profile,
 )
 
@@ -29,6 +31,20 @@ async def get_current_staff_profile(
     if not profile:
         raise HTTPException(status_code=404, detail="Perfil no encontrado")
     return profile
+
+
+@router.get(
+    "",
+    response_model=StaffProfileListResponse,
+    dependencies=[Depends(require_technician_or_higher)],
+)
+async def list_staff_profiles(
+    skip: int = 0,
+    limit: int = 100,
+    db: AsyncSession = Depends(get_db),
+):
+    items = await get_staff_profiles(db, skip=skip, limit=limit)
+    return {"items": items, "total": len(items)}
 
 
 @router.post("", response_model=StaffProfileResponse, status_code=201)

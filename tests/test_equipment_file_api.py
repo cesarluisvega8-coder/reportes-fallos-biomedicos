@@ -76,61 +76,98 @@ async def _clean_equipment_file_data(db):
     """Limpia unicamente los registros creados por estos tests."""
     await db.execute(
         text("DELETE FROM calibrations WHERE equipment_id IN ("
-             "SELECT id FROM equipment WHERE public_identifier LIKE 'EQ-FILE-%')")
+             "SELECT id FROM equipment WHERE internal_code LIKE 'FILE-%' OR public_identifier LIKE 'EQ-FILE-%')")
     )
     await db.execute(
         text("DELETE FROM service_order_tasks WHERE service_order_id IN ("
              "SELECT so.id FROM service_orders so JOIN equipment e ON e.id = so.equipment_id "
-             "WHERE e.public_identifier LIKE 'EQ-FILE-%')")
+             "WHERE e.internal_code LIKE 'FILE-%' OR e.public_identifier LIKE 'EQ-FILE-%')")
     )
     await db.execute(
         text("DELETE FROM equipment_documents WHERE service_order_id IN ("
              "SELECT so.id FROM service_orders so JOIN equipment e ON e.id = so.equipment_id "
-             "WHERE e.public_identifier LIKE 'EQ-FILE-%')")
+             "WHERE e.internal_code LIKE 'FILE-%' OR e.public_identifier LIKE 'EQ-FILE-%')")
     )
     await db.execute(
         text("DELETE FROM service_orders WHERE equipment_id IN ("
-             "SELECT id FROM equipment WHERE public_identifier LIKE 'EQ-FILE-%')")
+             "SELECT id FROM equipment WHERE internal_code LIKE 'FILE-%' OR public_identifier LIKE 'EQ-FILE-%')")
     )
     await db.execute(
         text("DELETE FROM ticket_attachments WHERE ticket_id IN ("
              "SELECT t.id FROM tickets t JOIN equipment e ON e.id = t.equipment_id "
-             "WHERE e.public_identifier LIKE 'EQ-FILE-%')")
+             "WHERE e.internal_code LIKE 'FILE-%' OR e.public_identifier LIKE 'EQ-FILE-%')")
     )
     await db.execute(
         text("DELETE FROM tickets WHERE equipment_id IN ("
-             "SELECT id FROM equipment WHERE public_identifier LIKE 'EQ-FILE-%')")
+             "SELECT id FROM equipment WHERE internal_code LIKE 'FILE-%' OR public_identifier LIKE 'EQ-FILE-%')")
     )
     await db.execute(
         text("DELETE FROM equipment_maintenance_plans WHERE equipment_id IN ("
-             "SELECT id FROM equipment WHERE public_identifier LIKE 'EQ-FILE-%')")
+             "SELECT id FROM equipment WHERE internal_code LIKE 'FILE-%' OR public_identifier LIKE 'EQ-FILE-%')")
     )
     await db.execute(
         text("DELETE FROM equipment_documents WHERE equipment_id IN ("
-             "SELECT id FROM equipment WHERE public_identifier LIKE 'EQ-FILE-%')")
+             "SELECT id FROM equipment WHERE internal_code LIKE 'FILE-%' OR public_identifier LIKE 'EQ-FILE-%')")
     )
     await db.execute(
         text("DELETE FROM equipment_document_requirements WHERE equipment_id IN ("
-             "SELECT id FROM equipment WHERE public_identifier LIKE 'EQ-FILE-%')")
+             "SELECT id FROM equipment WHERE internal_code LIKE 'FILE-%' OR public_identifier LIKE 'EQ-FILE-%')")
     )
     await db.execute(
         text("DELETE FROM equipment_assignments WHERE equipment_id IN ("
-             "SELECT id FROM equipment WHERE public_identifier LIKE 'EQ-FILE-%')")
+             "SELECT id FROM equipment WHERE internal_code LIKE 'FILE-%' OR public_identifier LIKE 'EQ-FILE-%')")
     )
-    await db.execute(text("DELETE FROM equipment WHERE public_identifier LIKE 'EQ-FILE-%'"))
+    await db.execute(text("DELETE FROM equipment WHERE internal_code LIKE 'FILE-%' OR public_identifier LIKE 'EQ-FILE-%'"))
     await db.execute(text("DELETE FROM maintenance_plan_templates WHERE name LIKE 'TMPL-FILE-%'"))
     await db.execute(text("DELETE FROM equipment_document_types WHERE name LIKE 'TYPE-FILE-%'"))
+    await db.execute(text("DELETE FROM services WHERE name LIKE 'FILE-%'"))
+    await db.execute(text("DELETE FROM locations WHERE name LIKE 'FILE-%'"))
+    await db.execute(text("DELETE FROM equipment_types WHERE prefix LIKE 'FILE%'"))
+    await db.execute(text("DELETE FROM headquarters WHERE name LIKE 'FILE-%'"))
     await db.commit()
 
 
+async def _seed_catalogs(db):
+    """Crea sede, servicio, ubicacion y tipo de equipo para los tests."""
+    headquarter_id = str(uuid.uuid4())
+    service_id = str(uuid.uuid4())
+    location_id = str(uuid.uuid4())
+    equipment_type_id = str(uuid.uuid4())
+
+    await db.execute(
+        text("INSERT INTO headquarters (id, name, is_active) VALUES (:id, 'FILE-Headquarter', TRUE)"),
+        {"id": headquarter_id},
+    )
+    await db.execute(
+        text("INSERT INTO services (id, name, headquarter_id, is_active) VALUES (:id, 'FILE-Service', :hq, TRUE)"),
+        {"id": service_id, "hq": headquarter_id},
+    )
+    await db.execute(
+        text("INSERT INTO locations (id, name, headquarter_id, is_active) VALUES (:id, 'FILE-Location', :hq, TRUE)"),
+        {"id": location_id, "hq": headquarter_id},
+    )
+    await db.execute(
+        text("INSERT INTO equipment_types (id, name, prefix, next_sequence, is_active) VALUES (:id, 'FILE-Ventilador', 'FILE', 1, TRUE)"),
+        {"id": equipment_type_id},
+    )
+    await db.commit()
+
+    return headquarter_id, service_id, location_id, equipment_type_id
+
+
 async def _seed_equipment_and_template(db):
+    headquarter_id, service_id, location_id, equipment_type_id = await _seed_catalogs(db)
     equipment = await create_equipment(
         db,
         EquipmentCreate(
-            internal_code="INT-FILE-001",
-            public_identifier="EQ-FILE-001",
             name="Ventilador de ficha",
-            equipment_type="Ventilador",
+            equipment_type_id=equipment_type_id,
+            headquarter_id=headquarter_id,
+            service_id=service_id,
+            location_id=location_id,
+            criticality="alta",
+            operational_status="operativo",
+            ownership="propio",
             manufacturer="Drager",
         ),
     )
@@ -281,11 +318,22 @@ async def test_service_order_crud(client, db):
     await _clean_equipment_file_data(db)
     equipment_id, _ = await _seed_equipment_and_template(db)
 
+    ticket = await create_ticket(
+        db,
+        TicketCreate(
+            equipment_id=equipment_id,
+            description="Fallo para CRUD de orden",
+            clinical_impact=3,
+            status="EN_PROGRESO",
+        ),
+    )
+
     response = await client.post(
         "/api/equipment-file/service-orders",
         json={
             "equipment_id": equipment_id,
             "order_type": "corrective",
+            "ticket_id": ticket.id,
             "status": "pending",
             "tasks": [{"description": "Revisar modulo de presion", "order_index": 1}],
         },
@@ -294,6 +342,7 @@ async def test_service_order_crud(client, db):
     order = response.json()
     assert order["order_number"].startswith("OS-")
     assert order["equipment"]["id"] == equipment_id
+    assert order["ticket_id"] == ticket.id
     assert len(order["tasks"]) == 1
 
     response = await client.get(f"/api/equipment-file/service-orders?equipment_id={equipment_id}")
@@ -334,16 +383,33 @@ async def test_service_order_close(client, db):
     await _clean_equipment_file_data(db)
     equipment_id, _ = await _seed_equipment_and_template(db)
 
+    ticket = await create_ticket(
+        db,
+        TicketCreate(
+            equipment_id=equipment_id,
+            description="Fallo para cierre de orden",
+            clinical_impact=3,
+            status="EN_PROGRESO",
+        ),
+    )
+
     response = await client.post(
         "/api/equipment-file/service-orders",
         json={
             "equipment_id": equipment_id,
             "order_type": "corrective",
+            "ticket_id": ticket.id,
             "status": "in_progress",
         },
     )
     assert response.status_code == 201
     order = response.json()
+
+    report = await client.put(
+        f"/api/equipment-file/service-orders/{order['id']}/service-report",
+        json={"procedure": "Se cambió módulo", "final_status": "working"},
+    )
+    assert report.status_code == 200
 
     response = await client.post(
         f"/api/equipment-file/service-orders/{order['id']}/close",
@@ -387,6 +453,12 @@ async def test_service_order_close_closes_linked_ticket(client, db):
     assert response.status_code == 201
     order = response.json()
 
+    report = await client.put(
+        f"/api/equipment-file/service-orders/{order['id']}/service-report",
+        json={"procedure": "Se atendió la falla", "final_status": "working"},
+    )
+    assert report.status_code == 200
+
     response = await client.post(
         f"/api/equipment-file/service-orders/{order['id']}/close",
         json={
@@ -397,7 +469,6 @@ async def test_service_order_close_closes_linked_ticket(client, db):
     assert response.status_code == 200
     closed_order = response.json()
     assert closed_order["status"] == "completed"
-
     response = await client.get(f"/api/tickets/{ticket.id}")
     assert response.status_code == 200
     closed_ticket = response.json()
@@ -406,9 +477,79 @@ async def test_service_order_close_closes_linked_ticket(client, db):
     assert closed_ticket["response_time_hours"] is not None
 
 
+async def test_service_order_phase_history_survives_closure(client, db):
+    await _clean_equipment_file_data(db)
+    equipment_id, _ = await _seed_equipment_and_template(db)
+    ticket = await create_ticket(
+        db,
+        TicketCreate(
+            equipment_id=equipment_id,
+            description="Instalación de accesorio para fases",
+            clinical_impact=2,
+            report_type="installation",
+        ),
+    )
+    created = await client.post(
+        "/api/equipment-file/service-orders",
+        json={
+            "equipment_id": equipment_id,
+            "order_type": "installation",
+            "ticket_id": ticket.id,
+            "status": "in_progress",
+        },
+    )
+    assert created.status_code == 201
+    order_id = created.json()["id"]
+
+    first = await client.post(
+        f"/api/equipment-file/service-orders/{order_id}/phases",
+        json={"name": "En diagnóstico"},
+    )
+    assert first.status_code == 201
+    second = await client.post(
+        f"/api/equipment-file/service-orders/{order_id}/phases",
+        json={"name": "En intervención", "notes": "Cambio de accesorio"},
+    )
+    assert second.status_code == 201
+    history = await client.get(f"/api/equipment-file/service-orders/{order_id}/phases")
+    assert history.status_code == 200
+    assert history.json()["total"] == 2
+    assert history.json()["items"][0]["ended_at"] is not None
+    assert history.json()["items"][1]["ended_at"] is None
+
+    report = await client.put(
+        f"/api/equipment-file/service-orders/{order_id}/service-report",
+        json={"procedure": "Se instaló accesorio", "final_status": "working"},
+    )
+    assert report.status_code == 200
+    closed = await client.post(
+        f"/api/equipment-file/service-orders/{order_id}/close",
+        json={"close_ticket": False},
+    )
+    assert closed.status_code == 200
+    history = await client.get(f"/api/equipment-file/service-orders/{order_id}/phases")
+    assert all(phase["ended_at"] is not None for phase in history.json()["items"])
+
+    rejected = await client.post(
+        f"/api/equipment-file/service-orders/{order_id}/phases",
+        json={"name": "Nueva fase"},
+    )
+    assert rejected.status_code == 400
+
+
 async def test_service_order_documents_as_evidence(client, admin_client, db):
     await _clean_equipment_file_data(db)
     equipment_id, _ = await _seed_equipment_and_template(db)
+
+    ticket = await create_ticket(
+        db,
+        TicketCreate(
+            equipment_id=equipment_id,
+            description="Fallo para evidencia de orden",
+            clinical_impact=3,
+            status="EN_PROGRESO",
+        ),
+    )
 
     response = await admin_client.post(
         "/api/equipment-file/document-types",
@@ -421,6 +562,7 @@ async def test_service_order_documents_as_evidence(client, admin_client, db):
         json={
             "equipment_id": equipment_id,
             "order_type": "corrective",
+            "ticket_id": ticket.id,
             "status": "in_progress",
         },
     )

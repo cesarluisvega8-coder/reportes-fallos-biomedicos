@@ -10,7 +10,7 @@ from models.equipment import Equipment
 from models.location import Location
 from models.service import Service
 from models.ticket import Ticket
-from schemas.ticket import TicketCreate, TicketUpdate
+from schemas.ticket import TicketAccept, TicketCreate, TicketReject, TicketUpdate
 
 
 async def _generate_ticket_number(db: AsyncSession) -> str:
@@ -51,7 +51,7 @@ async def create_ticket(db: AsyncSession, data: TicketCreate) -> Ticket:
 
 
 def _build_ticket_query(
-    status: str | None = None,
+    status: str | list[str] | None = None,
     priority: str | None = None,
     equipment_id: str | None = None,
     service_id: str | None = None,
@@ -63,7 +63,10 @@ def _build_ticket_query(
     query = select(Ticket)
 
     if status:
-        query = query.where(Ticket.status.ilike(status.strip()))
+        if isinstance(status, str):
+            status = [status]
+        normalized = [s.strip().upper() for s in status]
+        query = query.where(Ticket.status.in_(normalized))
     if priority:
         query = query.where(Ticket.priority.ilike(priority.strip()))
     if equipment_id:
@@ -92,7 +95,9 @@ async def get_ticket(db: AsyncSession, ticket_id: str) -> Ticket | None:
         select(Ticket)
         .options(
             joinedload(Ticket.reporter),
-            joinedload(Ticket.equipment),
+            joinedload(Ticket.equipment).joinedload(Equipment.service),
+            joinedload(Ticket.equipment).joinedload(Equipment.headquarter),
+            joinedload(Ticket.equipment).joinedload(Equipment.location),
             joinedload(Ticket.service),
             joinedload(Ticket.location),
         )
@@ -132,7 +137,9 @@ async def get_tickets(
         query.order_by(Ticket.created_at.desc())
         .options(
             joinedload(Ticket.reporter),
-            joinedload(Ticket.equipment),
+            joinedload(Ticket.equipment).joinedload(Equipment.service),
+            joinedload(Ticket.equipment).joinedload(Equipment.headquarter),
+            joinedload(Ticket.equipment).joinedload(Equipment.location),
             joinedload(Ticket.service),
             joinedload(Ticket.location),
         )
@@ -154,9 +161,102 @@ async def update_ticket(db: AsyncSession, ticket_id: str, data: TicketUpdate) ->
 
     if data.status and data.status.upper() == "CERRADO" and not ticket.closed_at:
         ticket.closed_at = datetime.now(timezone.utc)
-        if ticket.created_at:
-            delta = ticket.closed_at - ticket.created_at
-            ticket.response_time_hours = round(delta.total_seconds() / 3600, 2)
+
+    await db.commit()
+    await db.refresh(ticket)
+    return ticket
+
+
+def _calc_response_time_hours(ticket: Ticket, reference_time: datetime) -> float | None:
+    if not ticket.created_at:
+        return None
+    delta = reference_time - ticket.created_at
+    return round(delta.total_seconds() / 3600, 2)
+
+
+async def accept_ticket(
+    db: AsyncSession,
+    ticket_id: str,
+    data: TicketAccept,
+    accepted_by: str | None = None,
+) -> tuple[Ticket, "ServiceOrder"]:
+    """Acepta un ticket, calcula su tiempo de respuesta y crea su orden de servicio."""
+    from schemas.service_order import ServiceOrderFromTicketCreate
+    from services.equipment_file_service import create_service_order_from_ticket
+
+    ticket = await get_ticket(db, ticket_id)
+    if not ticket:
+        raise ValueError("Ticket no encontrado")
+
+    if ticket.status and ticket.status.upper() != "ABIERTO":
+        raise ValueError("Solo se pueden aceptar tickets ABIERTOS")
+
+    now = datetime.now(timezone.utc)
+    ticket.status = "EN_PROGRESO"
+    ticket.accepted_at = now
+    ticket.response_time_hours = _calc_response_time_hours(ticket, now)
+
+    order_data = ServiceOrderFromTicketCreate(
+        order_type=data.order_type,
+        equipment_id=ticket.equipment_id,
+        priority=data.priority or ticket.priority,
+        assigned_to=data.assigned_to,
+        set_equipment_out_of_service=data.set_equipment_out_of_service,
+    )
+
+    order = await create_service_order_from_ticket(
+        db,
+        ticket_id,
+        order_data,
+        ticket_equipment_id=ticket.equipment_id,
+        created_by=accepted_by,
+    )
+
+    if data.start_immediately:
+        from services.equipment_file_service import start_service_order
+
+        order = await start_service_order(db, order.id, started_by=accepted_by)
+
+    await db.commit()
+    await db.refresh(ticket)
+
+    # Recargar la orden con relaciones para evitar lazy-load en la respuesta
+    from services.equipment_file_service import get_service_order
+
+    order = await get_service_order(db, order.id)
+    if not order:
+        raise ValueError("Error al recuperar la orden de servicio creada")
+
+    return ticket, order
+
+
+async def reject_ticket(
+    db: AsyncSession, ticket_id: str, data: TicketReject
+) -> Ticket:
+    """Rechaza un ticket y registra el motivo."""
+    ticket = await get_ticket(db, ticket_id)
+    if not ticket:
+        raise ValueError("Ticket no encontrado")
+
+    if ticket.status and ticket.status.upper() != "ABIERTO":
+        raise ValueError("Solo se pueden rechazar tickets ABIERTOS")
+
+    valid_reasons = {
+        "equipo_erroneo",
+        "sin_falla",
+        "no_corresponde_servicio",
+        "duplicada",
+        "otro",
+    }
+    if data.reason not in valid_reasons:
+        raise ValueError("Motivo de rechazo no válido")
+
+    now = datetime.now(timezone.utc)
+    ticket.status = "RECHAZADO"
+    ticket.rejection_reason = data.reason
+    ticket.rejection_notes = data.notes
+    ticket.rejected_at = now
+    ticket.response_time_hours = _calc_response_time_hours(ticket, now)
 
     await db.commit()
     await db.refresh(ticket)

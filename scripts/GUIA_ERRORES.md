@@ -17,7 +17,7 @@
 2. Si la URL del tunnel cambió, actualiza el webhook en Meta Developer Console:
    - WhatsApp > Configuración > Webhook > Editar
    - Pegar la nueva URL + `/webhook`
-   - Token de verificación: `mi_token_secreto_123`
+   - Token de verificación: el valor de `WHATSAPP_VERIFY_TOKEN` en `.env`
 
 ---
 
@@ -100,10 +100,9 @@ Invoke-RestMethod http://localhost:8000/api/tickets
 | URL local | http://localhost:8000 |
 | URL health | http://localhost:8000/health |
 | URL tickets | http://localhost:8000/api/tickets |
-| Webhook token | mi_token_secreto_123 |
-| Phone Number ID | 1204463466082365 |
-| Número de prueba | +1 555-139-3818 |
-| Número del usuario | +57 316 292 5919 |
+| Webhook token | `WHATSAPP_VERIFY_TOKEN` (`.env`) |
+| Phone Number ID | `WHATSAPP_PHONE_NUMBER_ID` (`.env`) |
+| Número de reportes | `WHATSAPP_REPORT_NUMBER` (`.env`) |
 | Log file | server.log |
 
 ---

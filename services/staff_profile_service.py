@@ -23,6 +23,15 @@ async def get_staff_profile(db: AsyncSession, profile_id: str) -> StaffProfile |
     return result.scalar_one_or_none()
 
 
+async def get_staff_profiles(
+    db: AsyncSession, skip: int = 0, limit: int = 100
+) -> list[StaffProfile]:
+    result = await db.execute(
+        select(StaffProfile).order_by(StaffProfile.full_name).offset(skip).limit(limit)
+    )
+    return result.scalars().all()
+
+
 async def create_staff_profile(
     db: AsyncSession, data: StaffProfileCreate
 ) -> StaffProfile:

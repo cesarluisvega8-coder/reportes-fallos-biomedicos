@@ -1,7 +1,13 @@
-from fastapi import APIRouter, Request, Depends
+from fastapi import APIRouter, Request, Depends, HTTPException
+from fastapi.responses import PlainTextResponse
 from sqlalchemy.ext.asyncio import AsyncSession
+import hmac
+import json
 import logging
+import time
 import uuid
+
+from httpx import HTTPError, HTTPStatusError
 
 logger = logging.getLogger(__name__)
 
@@ -16,11 +22,13 @@ from services.whatsapp import (
 from services.conversation_engine import process_message
 from services.storage_service import upload_photo
 from services.whatsapp_inbound_service import (
+    claim_inbound_image,
     was_message_processed,
     mark_message_processed,
 )
 from services.user_service import get_or_create_user
 from services.equipment_service import get_equipment_assignment_details
+from services.whatsapp_equipment_qr import equipment_code_from_message
 from services.session_service import create_session
 from states.idle import IdleState
 from states.register import RegisterNameState, RegisterRoleState
@@ -36,6 +44,15 @@ from states.ticket_flow import (
 )
 
 router = APIRouter()
+QR_REPORT_MAX_DELAY_SECONDS = 10 * 60
+
+
+def _is_fresh_qr_message(timestamp: str | None) -> bool:
+    try:
+        age = int(time.time()) - int(timestamp)
+    except (TypeError, ValueError):
+        return False
+    return -60 <= age <= QR_REPORT_MAX_DELAY_SECONDS
 
 
 STATES = {
@@ -85,22 +102,34 @@ async def send_response(phone_number: str, response: dict):
 
 @router.get("/webhook")
 async def verify_webhook(request: Request):
-    params = dict(request.query_params)
-    logger.info(f"Webhook GET: {params}")
+    params = request.query_params
+    challenge = params.get("hub.challenge")
     if (
         params.get("hub.mode") == "subscribe"
-        and params.get("hub.verify_token") == settings.whatsapp_verify_token
+        and challenge
+        and hmac.compare_digest(
+            params.get("hub.verify_token", "").encode(), settings.whatsapp_verify_token.encode()
+        )
     ):
-        challenge = int(params.get("hub.challenge", 0))
-        logger.info(f"Webhook verificado OK, challenge={challenge}")
-        return challenge
-    logger.warning("Webhook verification failed")
-    return {"error": "Verification failed"}
+        return PlainTextResponse(challenge)
+    raise HTTPException(status_code=403, detail="Verificación de webhook rechazada")
 
 
 @router.post("/webhook")
 async def receive_message(request: Request, db: AsyncSession = Depends(get_db)):
-    body = await request.json()
+    if not settings.whatsapp_app_secret:
+        raise HTTPException(status_code=503, detail="Falta configurar el App Secret del webhook")
+    payload = await request.body()
+    expected = "sha256=" + hmac.digest(settings.whatsapp_app_secret.encode(), payload, "sha256").hex()
+    signature = request.headers.get("X-Hub-Signature-256", "")
+    if not hmac.compare_digest(signature.encode(), expected.encode()):
+        raise HTTPException(status_code=401, detail="Firma de webhook inválida")
+    try:
+        body = json.loads(payload)
+    except (ValueError, UnicodeError) as exc:
+        raise HTTPException(status_code=400, detail="JSON de webhook inválido") from exc
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="El evento del webhook debe ser un objeto")
     object_type = body.get("object", "unknown")
     logger.info(f"Webhook POST recibido: object={object_type}")
 
@@ -121,7 +150,15 @@ async def receive_message(request: Request, db: AsyncSession = Depends(get_db)):
 
         logger.info(f"Mensaje de {masked_phone}, tipo: {msg_type}, id={wa_message_id}")
 
-        # Idempotencia: no procesar el mismo mensaje de WhatsApp dos veces
+        if msg_type == "image":
+            media_id = message["image"]["id"]
+            if await claim_inbound_image(db, wa_message_id, phone_number):
+                response = await _handle_image(db, phone_number, media_id)
+                if response:
+                    await send_response(phone_number, response)
+            return {"status": "ok"}
+
+        # Idempotencia para el resto de los tipos de mensajes.
         if await was_message_processed(db, wa_message_id):
             logger.info(f"Mensaje {wa_message_id} ya fue procesado")
             return {"status": "ok"}
@@ -130,13 +167,18 @@ async def receive_message(request: Request, db: AsyncSession = Depends(get_db)):
             text = message["text"]["body"]
             logger.info(f"Texto recibido de {masked_phone}")
 
-            if text.strip().upper().startswith("REPORTE_EQ:"):
-                response = await _handle_qr(db, phone_number, text)
+            equipment_code = equipment_code_from_message(text)
+            if equipment_code:
+                if _is_fresh_qr_message(message.get("timestamp")):
+                    response = await _handle_qr(db, phone_number, equipment_code)
+                else:
+                    logger.info("Mensaje QR omitido por fecha de envío antigua o inválida")
+                    response = None
             else:
                 response = await process_message(db, phone_number, text)
 
-            logger.info(f"Respuesta enviada a {masked_phone}: {response.get('text', '')[:80]}...")
             if response:
+                logger.info(f"Respuesta enviada a {masked_phone}: {response.get('text', '')[:80]}...")
                 await send_response(phone_number, response)
 
         elif msg_type == "interactive":
@@ -161,11 +203,6 @@ async def receive_message(request: Request, db: AsyncSession = Depends(get_db)):
                 if response:
                     await send_response(phone_number, response)
 
-        elif msg_type == "image":
-            response = await _handle_image(db, phone_number, message["image"]["id"])
-            if response:
-                await send_response(phone_number, response)
-
         # Marcar como procesado solo si todo el flujo (incluido el envío) terminó
         await mark_message_processed(db, wa_message_id, phone_number, msg_type)
         await db.commit()
@@ -177,12 +214,9 @@ async def receive_message(request: Request, db: AsyncSession = Depends(get_db)):
     return {"status": "ok"}
 
 
-async def _handle_qr(db: AsyncSession, phone_number: str, text: str) -> dict:
-    """Procesa un mensaje con formato REPORTE_EQ:<referencia>."""
-    parts = text.split(":", 1)
-    public_id = parts[1].strip() if len(parts) > 1 else ""
-
-    details = await get_equipment_assignment_details(db, public_id)
+async def _handle_qr(db: AsyncSession, phone_number: str, equipment_code: str) -> dict:
+    """Inicia el reporte de un equipo identificado por su código interno."""
+    details = await get_equipment_assignment_details(db, equipment_code)
 
     user = await get_or_create_user(db, phone_number)
 
@@ -192,6 +226,7 @@ async def _handle_qr(db: AsyncSession, phone_number: str, text: str) -> dict:
         temp_data["user_role"] = user.position or ""
 
     equipment_id = None
+    equipment_summary = None
     if details:
         equipment_id = details["equipment_id"]
         temp_data["equipment_name"] = details["equipment_name"]
@@ -208,11 +243,11 @@ async def _handle_qr(db: AsyncSession, phone_number: str, text: str) -> dict:
         if details.get("location_name"):
             assignment_parts.append(f"Ubicación: {details['location_name']}")
         if assignment_parts:
-            temp_data["qr_equipment_summary"] = (
+            equipment_summary = (
                 f"Equipo identificado: *{details['equipment_name']}* ({', '.join(assignment_parts)})."
             )
         else:
-            temp_data["qr_equipment_summary"] = (
+            equipment_summary = (
                 f"Equipo identificado: *{details['equipment_name']}*, pero no tiene servicio ni ubicación asignados."
             )
 
@@ -239,15 +274,8 @@ async def _handle_qr(db: AsyncSession, phone_number: str, text: str) -> dict:
     handler = STATES.get(initial_state)
     base_welcome = handler.get_welcome_message(temp_data)
 
-    if details and not user.full_name:
-        # Para nuevos reportantes, empezar con el registro; el contexto QR
-        # se mostrará cuando el flujo llegue a la descripción.
-        welcome_text = base_welcome
-    elif details and initial_state == "WAITING_DESCRIPTION":
-        # WaitingDescriptionState incluye el contexto QR en su bienvenida.
-        welcome_text = base_welcome
-    elif details:
-        welcome_text = f"{temp_data['qr_equipment_summary']}\n\n{base_welcome}"
+    if equipment_summary:
+        welcome_text = f"{equipment_summary}\n\n{base_welcome}"
     else:
         welcome_text = (
             "No se encontró un equipo con esa referencia. Continuaremos sin equipo.\n\n"
@@ -274,6 +302,8 @@ async def _handle_image(db: AsyncSession, phone_number: str, media_id: str) -> d
         }
 
     if session.current_state != "WAITING_PHOTO":
+        if (session.temporary_data or {}).get("photo_received"):
+            return None
         return {
             "text": (
                 "Aún no es el momento de enviar la fotografía. "
@@ -283,9 +313,17 @@ async def _handle_image(db: AsyncSession, phone_number: str, media_id: str) -> d
             "list": None,
         }
 
-    image_bytes = await download_media(media_id)
-    filename = f"{uuid.uuid4()}.jpg"
-    photo_url = await upload_photo(image_bytes, filename)
+    try:
+        image_bytes = await download_media(media_id)
+        photo_url = await upload_photo(image_bytes, f"{uuid.uuid4()}.jpg")
+    except (HTTPError, KeyError, ValueError) as exc:
+        status = exc.response.status_code if isinstance(exc, HTTPStatusError) else None
+        logger.warning("No se pudo recibir o guardar la foto: %s, estado=%s", type(exc).__name__, status)
+        return {
+            "text": "No pudimos guardar la fotografía. Por favor, vuelva a enviarla para continuar con su reporte.",
+            "buttons": None,
+            "list": None,
+        }
 
     temp_data = dict(session.temporary_data or {})
     temp_data["photo_url"] = photo_url

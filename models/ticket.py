@@ -26,6 +26,7 @@ class Ticket(Base):
     clinical_impact = Column(Integer, nullable=False)
     operational_status = Column(String, nullable=True)
     photo_url = Column(String, nullable=True)
+    report_type = Column(String, default="corrective", nullable=True)
 
     status = Column(String, default="ABIERTO", nullable=False)
     priority = Column(String, nullable=True)
@@ -33,6 +34,15 @@ class Ticket(Base):
 
     technical_diagnosis = Column(Text, nullable=True)
     observations = Column(Text, nullable=True)
+
+    # Aceptación / rechazo de la solicitud
+    rejection_reason = Column(String, nullable=True)
+    rejection_notes = Column(Text, nullable=True)
+    accepted_at = Column(DateTime(timezone=True), nullable=True)
+    rejected_at = Column(DateTime(timezone=True), nullable=True)
+
+    # Seguimiento de creación desde el portal
+    created_by_staff_profile_id = Column(String, ForeignKey("staff_profiles.id"), nullable=True)
 
     closed_at = Column(DateTime(timezone=True), nullable=True)
     response_time_hours = Column(Float, nullable=True)
@@ -45,3 +55,4 @@ class Ticket(Base):
     equipment = relationship("Equipment")
     service = relationship("Service")
     location = relationship("Location")
+    created_by_staff_profile = relationship("StaffProfile", foreign_keys=[created_by_staff_profile_id])

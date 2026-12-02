@@ -10,6 +10,8 @@ from app.main import app
 from core.auth import CurrentUser, get_current_user
 from core.database import get_db
 from models.equipment import Equipment
+from models.equipment_type import EquipmentType
+from models.headquarter import Headquarter
 from models.location import Location
 from models.service import Service
 from models.service_order import ServiceOrder
@@ -64,18 +66,22 @@ async def _clean_dashboard_test_data(db):
              "SELECT id FROM tickets WHERE ticket_number LIKE 'INC-DASH-%')"))
     await db.execute(text("DELETE FROM tickets WHERE ticket_number LIKE 'INC-DASH-%'"))
     await db.execute(text("DELETE FROM equipment_assignments WHERE equipment_id IN ("
-             "SELECT id FROM equipment WHERE public_identifier LIKE 'EQ-DASH-%')"))
-    await db.execute(text("DELETE FROM equipment WHERE public_identifier LIKE 'EQ-DASH-%'"))
+             "SELECT id FROM equipment WHERE internal_code LIKE 'DASH-%' OR public_identifier LIKE 'EQ-DASH-%')"))
+    await db.execute(text("DELETE FROM equipment WHERE internal_code LIKE 'DASH-%' OR public_identifier LIKE 'EQ-DASH-%'"))
     await db.execute(text("DELETE FROM locations WHERE name LIKE 'LOC-DASH-%'"))
     await db.execute(text("DELETE FROM services WHERE name LIKE 'SVC-DASH-%'"))
+    await db.execute(text("DELETE FROM equipment_types WHERE prefix LIKE 'DASH%'"))
+    await db.execute(text("DELETE FROM headquarters WHERE name LIKE 'HQ-DASH-%'"))
     await db.execute(text("DELETE FROM app_users WHERE phone_number LIKE '573009990099'"))
     await db.commit()
 
 
 async def _seed_dashboard_data(db):
     user_id = str(uuid.uuid4())
+    headquarter_id = str(uuid.uuid4())
     service_id = str(uuid.uuid4())
     location_id = str(uuid.uuid4())
+    equipment_type_id = str(uuid.uuid4())
     equipment_id = str(uuid.uuid4())
 
     user = AppUser(
@@ -84,16 +90,28 @@ async def _seed_dashboard_data(db):
         full_name="Dashboard Tester",
         position="Medico",
     )
-    service = Service(id=service_id, name="SVC-DASH-UCI")
-    location = Location(id=location_id, name="LOC-DASH-Piso 5")
+    headquarter = Headquarter(id=headquarter_id, name="HQ-DASH-Principal")
+    service = Service(id=service_id, name="SVC-DASH-UCI", headquarter_id=headquarter_id)
+    location = Location(id=location_id, name="LOC-DASH-Piso 5", headquarter_id=headquarter_id)
+    equipment_type = EquipmentType(
+        id=equipment_type_id, name="DASH-Monitor", prefix="DASH", next_sequence=1
+    )
     equipment = Equipment(
         id=equipment_id,
-        internal_code="INT-DASH-001",
+        internal_code="DASH-001",
         public_identifier="EQ-DASH-001",
         name="Monitor dashboard",
+        equipment_type_id=equipment_type_id,
+        equipment_type_name="DASH-Monitor",
+        headquarter_id=headquarter_id,
+        service_id=service_id,
+        location_id=location_id,
+        criticality="media",
+        operational_status="operativo",
+        ownership="propio",
     )
 
-    db.add_all([user, service, location, equipment])
+    db.add_all([user, headquarter, service, location, equipment_type, equipment])
     await db.commit()
 
     # 2 tickets abiertos con distinta prioridad y 1 cerrado

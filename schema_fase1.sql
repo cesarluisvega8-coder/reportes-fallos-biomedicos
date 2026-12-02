@@ -2,6 +2,14 @@
 -- No incluye órdenes de trabajo, intervenciones, mantenimiento ni auditoría.
 -- Todas las PKs son cadenas generadas por Python (UUIDs como TEXT).
 
+-- Sedes de la institución
+CREATE TABLE IF NOT EXISTS headquarters (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- Reportantes de WhatsApp (separados de auth.users de Supabase)
 CREATE TABLE IF NOT EXISTS app_users (
     id TEXT PRIMARY KEY,
@@ -13,18 +21,31 @@ CREATE TABLE IF NOT EXISTS app_users (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Catálogo de servicios de la institución
-CREATE TABLE IF NOT EXISTS services (
+-- Catálogo de tipos de equipo biomédico
+CREATE TABLE IF NOT EXISTS equipment_types (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
+    prefix TEXT NOT NULL UNIQUE,
+    next_sequence INTEGER DEFAULT 1,
     is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Catálogo de ubicaciones (jerarquía opcional por parent_location_id)
+-- Catálogo de servicios de la institución
+CREATE TABLE IF NOT EXISTS services (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    headquarter_id TEXT NOT NULL REFERENCES headquarters(id) ON DELETE RESTRICT,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE (name, headquarter_id)
+);
+
+-- Catálogo de ubicaciones (pertenecen a una sede; jerarquía opcional)
 CREATE TABLE IF NOT EXISTS locations (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
+    headquarter_id TEXT NOT NULL REFERENCES headquarters(id) ON DELETE RESTRICT,
     parent_location_id TEXT REFERENCES locations(id) ON DELETE SET NULL,
     is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMPTZ DEFAULT NOW()
@@ -36,20 +57,45 @@ CREATE TABLE IF NOT EXISTS equipment (
     internal_code TEXT NOT NULL UNIQUE,
     public_identifier TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
-    equipment_type TEXT,
+
+    equipment_type_id TEXT NOT NULL REFERENCES equipment_types(id) ON DELETE RESTRICT,
+    equipment_type_name TEXT NOT NULL,
+
     manufacturer TEXT,
     model TEXT,
     serial_number TEXT,
     inventory_number TEXT,
-    risk_class TEXT,
-    operational_status TEXT,
+
+    headquarter_id TEXT NOT NULL REFERENCES headquarters(id) ON DELETE RESTRICT,
+    service_id TEXT NOT NULL REFERENCES services(id) ON DELETE RESTRICT,
+    location_id TEXT REFERENCES locations(id) ON DELETE RESTRICT,
+    location_name TEXT,
+
+    criticality TEXT NOT NULL,
+    operational_status TEXT NOT NULL,
     administrative_status TEXT,
+
+    maintenance_frequency_months INTEGER,
+    invima_registration TEXT,
+    invima_risk_class TEXT,
+    requires_calibration BOOLEAN DEFAULT FALSE,
+    preventive_performer TEXT,
+    preventive_performer_name TEXT,
+    ownership TEXT NOT NULL,
+    contract_reference TEXT,
+
     acquisition_date DATE,
     warranty_end_date DATE,
+
     is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+CREATE INDEX IF NOT EXISTS idx_equipment_headquarter ON equipment(headquarter_id);
+CREATE INDEX IF NOT EXISTS idx_equipment_service ON equipment(service_id);
+CREATE INDEX IF NOT EXISTS idx_equipment_location ON equipment(location_id);
+CREATE INDEX IF NOT EXISTS idx_equipment_type ON equipment(equipment_type_id);
 
 -- Asignaciones vigentes e históricas de equipos a servicio/ubicación
 CREATE TABLE IF NOT EXISTS equipment_assignments (
@@ -136,6 +182,8 @@ CREATE TABLE IF NOT EXISTS ticket_attachments (
 -- Las tablas publicadas usan el backend FastAPI como único acceso de aplicación.
 -- Sin políticas, anon/authenticated no acceden directamente mediante la Data API.
 ALTER TABLE app_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE headquarters ENABLE ROW LEVEL SECURITY;
+ALTER TABLE equipment_types ENABLE ROW LEVEL SECURITY;
 ALTER TABLE services ENABLE ROW LEVEL SECURITY;
 ALTER TABLE locations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE equipment ENABLE ROW LEVEL SECURITY;

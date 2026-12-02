@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -14,6 +15,8 @@ from core.config import settings
 from core.database import get_db
 from models.staff_profile import StaffProfile
 from services.staff_profile_service import get_staff_profile_by_auth_user_id
+
+logger = logging.getLogger(__name__)
 
 
 class CurrentUser(BaseModel):
@@ -99,22 +102,32 @@ async def get_current_user(
 
     jwks = await _fetch_jwks()
     signing_key = _get_signing_key(jwks)
+    expected_issuer = f"{settings.supabase_url.rstrip('/')}/auth/v1"
+
+    try:
+        unverified_header = jwt.get_unverified_header(token_str)
+        logger.info("JWT header recibido: alg=%s, typ=%s", unverified_header.get("alg"), unverified_header.get("typ"))
+    except jwt.InvalidTokenError as exc:
+        logger.warning("No se pudo leer header del JWT: %s", exc)
+        unverified_header = {}
 
     try:
         payload = jwt.decode(
             token_str,
             signing_key.key,
-            algorithms=["RS256"],
+            algorithms=["RS256", "ES256"],
             audience="authenticated",
-            issuer=f"{settings.supabase_url.rstrip('/')}/auth/v1",
+            issuer=expected_issuer,
             options={"require": ["sub", "exp"]},
         )
     except jwt.ExpiredSignatureError as exc:
+        logger.warning("JWT expirado")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token expirado",
         ) from exc
     except jwt.InvalidTokenError as exc:
+        logger.warning("JWT invalido: %s (issuer esperado: %s, alg recibido: %s)", exc, expected_issuer, unverified_header.get("alg"))
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Token invalido: {exc}",
@@ -123,6 +136,7 @@ async def get_current_user(
     try:
         auth_user_id = uuid.UUID(payload["sub"])
     except (KeyError, ValueError, TypeError) as exc:
+        logger.warning("JWT sin sub valido: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="El token no contiene un identificador de usuario valido",

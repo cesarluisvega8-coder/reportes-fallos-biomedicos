@@ -29,3 +29,11 @@ class EquipmentDocument(Base):
     equipment = relationship("Equipment")
     document_type = relationship("EquipmentDocumentType")
 
+    @staticmethod
+    def storage_key_for(document_id: str, service_order_id: str | None) -> str:
+        folder = "service-orders" if service_order_id else "equipment-documents"
+        return f"{folder}/{document_id}"
+
+    @property
+    def has_managed_file(self) -> bool:
+        return self.storage_path == self.storage_key_for(self.id, self.service_order_id)

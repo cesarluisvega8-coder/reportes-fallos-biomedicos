@@ -3,7 +3,7 @@
 # ============================================
 # Revisa todo el estado del sistema
 
-$projectDir = "C:\Users\cesar\OneDrive\Desktop\PRACTICAS\PROYECTO REPORTES FALLO"
+$projectDir = Split-Path -Parent $PSScriptRoot
 $venvPython = "$projectDir\venv\Scripts\python.exe"
 
 Write-Host "========================================" -ForegroundColor Cyan

@@ -1,5 +1,8 @@
 .env
+.env.*
+!.env.example
 venv/
+tools/bin/
 __pycache__/
 *.pyc
 .pytest_cache/
@@ -19,3 +22,24 @@ server_test.log
 server_test_error.log
 tunnel.log
 tunnel_error.log
+
+# Material y configuración locales: no publicar ni adjuntar al informe.
+/planesyprotocolosdebiomedicina/
+/data/
+/docs/revision-preventivos.md
+/docs/ordenes-servicio.md
+/docs/rediseno-frontend.md
+/mockups/
+/diagrama-arquitectura-biomedica*.png
+/opencode.json
+/services/_institutional_preventive_protocol_catalog.py
+*.pdf
+*.doc
+*.docx
+*.xls
+*.xlsx
+*.ppt
+*.pptx
+*.p12
+*.pem
+*.key

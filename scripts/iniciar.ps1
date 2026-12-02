@@ -3,7 +3,7 @@
 # ============================================
 # Mata procesos antiguos, inicia servidor y tunnel
 
-$projectDir = "C:\Users\cesar\OneDrive\Desktop\PRACTICAS\PROYECTO REPORTES FALLO"
+$projectDir = Split-Path -Parent $PSScriptRoot
 $venvPython = "$projectDir\venv\Scripts\python.exe"
 
 Write-Host "========================================" -ForegroundColor Cyan
@@ -61,20 +61,41 @@ if ($serverCheck) {
 
 # Paso 4: Iniciar tunnel
 Write-Host "[3/4] Iniciando tunnel de Cloudflare..." -ForegroundColor Yellow
-Start-Process -FilePath "C:\Program Files (x86)\cloudflared\cloudflared.exe" -ArgumentList "tunnel","--url","http://localhost:8000" -WorkingDirectory $projectDir -RedirectStandardOutput "$projectDir\tunnel.log" -WindowStyle Hidden
-
-Start-Sleep -Seconds 5
 
 $tunnelUrl = ""
-if (Test-Path "$projectDir\tunnel.log") {
-    $tunnelUrl = (Get-Content "$projectDir\tunnel.log" | Select-String "https://.*trycloudflare.com" | Select-Object -First 1).Line.Trim()
+$cloudflaredPath = "C:\Program Files (x86)\cloudflared\cloudflared.exe"
+if (-not (Test-Path $cloudflaredPath)) {
+    $cloudflaredPath = "C:\Program Files\cloudflared\cloudflared.exe"
 }
 
-if ($tunnelUrl) {
-    Write-Host "  Tunnel activo: $tunnelUrl" -ForegroundColor Green
+if (-not (Test-Path $cloudflaredPath)) {
+    Write-Host "  ADVERTENCIA: No se encontro cloudflared.exe" -ForegroundColor Yellow
+    Write-Host "  El servidor funciona igual en http://localhost:8000" -ForegroundColor Yellow
+    Write-Host "  Instala cloudflared si necesitas el webhook de WhatsApp" -ForegroundColor Yellow
 } else {
-    Write-Host "  ERROR: No se pudo obtener la URL del tunnel" -ForegroundColor Red
-    Write-Host "  Verifica que cloudflared este instalado" -ForegroundColor Yellow
+    Remove-Item "$projectDir\tunnel.log" -ErrorAction SilentlyContinue
+    Start-Process -FilePath $cloudflaredPath -ArgumentList "tunnel","--url","http://localhost:8000" -WorkingDirectory $projectDir -RedirectStandardOutput "$projectDir\tunnel.log" -WindowStyle Hidden
+
+    $tunnelUrl = ""
+    $retries = 0
+    while ($retries -lt 12 -and -not $tunnelUrl) {
+        Start-Sleep -Seconds 2
+        if (Test-Path "$projectDir\tunnel.log") {
+            $match = Get-Content "$projectDir\tunnel.log" | Select-String "https://.*trycloudflare.com" | Select-Object -First 1
+            if ($match -and $match.Line) {
+                $tunnelUrl = $match.Line.Trim()
+            }
+        }
+        $retries++
+    }
+
+    if ($tunnelUrl) {
+        Write-Host "  Tunnel activo: $tunnelUrl" -ForegroundColor Green
+    } else {
+        Write-Host "  ADVERTENCIA: No se pudo obtener la URL del tunnel" -ForegroundColor Yellow
+        Write-Host "  El servidor sigue funcionando en http://localhost:8000" -ForegroundColor Yellow
+        Write-Host "  Revisa $projectDir\tunnel.log para mas detalles" -ForegroundColor Gray
+    }
 }
 
 # Paso 5: Resumen
@@ -93,7 +114,7 @@ if ($tunnelUrl) {
     Write-Host "NOTA: Si la URL del tunnel cambio, actualiza el webhook en:" -ForegroundColor Yellow
     Write-Host "  Meta Developer Console > WhatsApp > Configuracion > Webhook" -ForegroundColor Yellow
     Write-Host "  URL: $tunnelUrl/webhook" -ForegroundColor White
-    Write-Host "  Token: mi_token_secreto_123" -ForegroundColor White
+    Write-Host "  Token de verificacion: usa WHATSAPP_VERIFY_TOKEN de .env" -ForegroundColor White
 }
 
 Write-Host ""

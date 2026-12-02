@@ -100,6 +100,7 @@ class EquipmentDocumentUpdate(BaseModel):
 
 class EquipmentDocumentResponse(EquipmentDocumentBase):
     id: str
+    has_managed_file: bool = False
     uploaded_by: str | None = None
     created_at: datetime
     updated_at: datetime | None = None

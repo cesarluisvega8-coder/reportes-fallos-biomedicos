@@ -1,0 +1,99 @@
+/*
+ * Fuente de Tailwind CSS 4. Compilar con scripts\compilar_css.ps1 y commitear
+ * static/tailwind.css junto con este archivo.
+ *
+ * Sin preflight: el reset base cambiaria la apariencia de las pantallas actuales.
+ * Las utilidades van en la capa "utilities", que queda por debajo de style.css
+ * (sin capa), asi que las reglas existentes siguen mandando.
+ *
+ * Temas: solo variables (daisyui-theme). No se carga el plugin de componentes de
+ * DaisyUI todavia: sus clases (.badge, .modal, .card, ...) coinciden con nombres
+ * actuales y se activaran pantalla por pantalla.
+ */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@plugin "./vendor/daisyui.mjs" {
+  themes: false;
+  include: modal, button, badge, table, input, file-input, select, textarea, checkbox, card, tab, breadcrumbs, collapse, timeline, toast, alert;
+}
+
+@plugin "./vendor/daisyui-theme.mjs" {
+  name: "clinico-light";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: #ffffff;
+  --color-base-200: #f4f6f8;
+  --color-base-300: #e2e8ee;
+  --color-base-content: #1e2a36;
+  --color-primary: #1d6a84;
+  --color-primary-content: #ffffff;
+  --color-secondary: #52606d;
+  --color-secondary-content: #ffffff;
+  --color-accent: #2a7f73;
+  --color-accent-content: #ffffff;
+  --color-neutral: #2d3a46;
+  --color-neutral-content: #f4f6f8;
+  --color-info: #2b6aa0;
+  --color-info-content: #ffffff;
+  --color-success: #2f7d4f;
+  --color-success-content: #ffffff;
+  --color-warning: #9a6b12;
+  --color-warning-content: #ffffff;
+  --color-error: #b43a3a;
+  --color-error-content: #ffffff;
+
+  --radius-selector: 0.5rem;
+  --radius-field: 0.375rem;
+  --radius-box: 0.625rem;
+
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+
+  --border: 1px;
+
+  --depth: 0;
+  --noise: 0;
+}
+
+@plugin "./vendor/daisyui-theme.mjs" {
+  name: "clinico-dark";
+  default: false;
+  prefersdark: false;
+  color-scheme: dark;
+
+  --color-base-100: #161c22;
+  --color-base-200: #111619;
+  --color-base-300: #242e38;
+  --color-base-content: #e3e9ee;
+  --color-primary: #6fb8cf;
+  --color-primary-content: #0d1a20;
+  --color-secondary: #9aa8b5;
+  --color-secondary-content: #111619;
+  --color-accent: #5fb8a9;
+  --color-accent-content: #0d1a18;
+  --color-neutral: #2b3640;
+  --color-neutral-content: #e3e9ee;
+  --color-info: #7cb3e0;
+  --color-info-content: #0d1822;
+  --color-success: #6cc58f;
+  --color-success-content: #0d1a12;
+  --color-warning: #e0b35c;
+  --color-warning-content: #201606;
+  --color-error: #ee8585;
+  --color-error-content: #220b0b;
+
+  --radius-selector: 0.5rem;
+  --radius-field: 0.375rem;
+  --radius-box: 0.625rem;
+
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+
+  --border: 1px;
+
+  --depth: 0;
+  --noise: 0;
+}

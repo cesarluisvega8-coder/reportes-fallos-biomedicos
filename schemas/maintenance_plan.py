@@ -1,14 +1,27 @@
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from schemas.equipment import EquipmentResponse
 
 
 class MaintenancePlanTemplateTaskBase(BaseModel):
-    description: str
+    description: str = Field(min_length=2, max_length=2000)
+    task_kind: Literal["verification", "measurement"] = "verification"
+    unit: str | None = Field(default=None, max_length=60)
+    source_reference: str | None = Field(default=None, max_length=240)
     estimated_duration_minutes: int | None = None
     order_index: int = 0
+
+    @model_validator(mode="after")
+    def require_measurement_unit(self):
+        if self.task_kind == "measurement" and not (self.unit or "").strip():
+            raise ValueError("Indique la unidad de la medición")
+        if self.task_kind == "verification" and self.unit:
+            raise ValueError("Una verificación no lleva unidad")
+        return self
 
 
 class MaintenancePlanTemplateTaskCreate(MaintenancePlanTemplateTaskBase):
@@ -23,25 +36,37 @@ class MaintenancePlanTemplateTaskResponse(MaintenancePlanTemplateTaskBase):
 
 
 class MaintenancePlanTemplateBase(BaseModel):
-    name: str
+    name: str = Field(min_length=2, max_length=200)
+    equipment_type_id: str
+    service_id: str | None = None
     description: str | None = None
-    default_frequency_months: int | None = None
+    default_frequency_months: Literal[6] = 6
     is_active: bool = True
 
 
 class MaintenancePlanTemplateCreate(MaintenancePlanTemplateBase):
-    tasks: list[MaintenancePlanTemplateTaskCreate] = []
+    service_id: str
+    tasks: list[MaintenancePlanTemplateTaskCreate] = Field(min_length=1)
+
+
+class PreventiveEquipmentTypeLinkRequest(BaseModel):
+    source_plan_id: str | None = Field(default=None, min_length=1)
 
 
 class MaintenancePlanTemplateUpdate(BaseModel):
     name: str | None = None
+    service_id: str | None = None
     description: str | None = None
-    default_frequency_months: int | None = None
+    default_frequency_months: Literal[6] | None = None
     is_active: bool | None = None
+    tasks: list[MaintenancePlanTemplateTaskCreate] | None = Field(default=None, min_length=1)
 
 
 class MaintenancePlanTemplateResponse(MaintenancePlanTemplateBase):
     id: str
+    # Plantillas históricas sin tipo asignado siguen siendo legibles.
+    equipment_type_id: str | None = None
+    default_frequency_months: int | None = None
     tasks: list[MaintenancePlanTemplateTaskResponse] = []
     created_at: datetime
     updated_at: datetime | None = None

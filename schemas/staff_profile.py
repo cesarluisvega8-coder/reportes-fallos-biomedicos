@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
@@ -26,7 +27,12 @@ class StaffProfileUpdate(BaseModel):
 class StaffProfileResponse(StaffProfileBase):
     id: str
     auth_user_id: UUID
-    created_at: str | None = None
-    updated_at: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class StaffProfileListResponse(BaseModel):
+    items: list[StaffProfileResponse]
+    total: int

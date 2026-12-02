@@ -48,20 +48,58 @@ async def _clean_equipment_test_data(db):
     """Limpia unicamente los registros creados por estos tests."""
     await db.execute(
         text("DELETE FROM equipment_assignments WHERE equipment_id IN ("
-             "SELECT id FROM equipment WHERE public_identifier LIKE 'EQ-CRUD-%')")
+             "SELECT id FROM equipment WHERE internal_code LIKE 'CRUD-%' OR public_identifier LIKE 'EQ-CRUD-%')")
     )
-    await db.execute(text("DELETE FROM equipment WHERE public_identifier LIKE 'EQ-CRUD-%'"))
+    await db.execute(text("DELETE FROM equipment WHERE internal_code LIKE 'CRUD-%' OR public_identifier LIKE 'EQ-CRUD-%'"))
+    await db.execute(text("DELETE FROM services WHERE name LIKE 'CRUD-%'"))
+    await db.execute(text("DELETE FROM locations WHERE name LIKE 'CRUD-%'"))
+    await db.execute(text("DELETE FROM equipment_types WHERE prefix LIKE 'CRUD%'"))
+    await db.execute(text("DELETE FROM headquarters WHERE name LIKE 'CRUD-%'"))
     await db.commit()
 
 
+async def _seed_catalogs(db):
+    """Crea sede, servicio, ubicacion y tipo de equipo para los tests."""
+    headquarter_id = str(uuid.uuid4())
+    service_id = str(uuid.uuid4())
+    location_id = str(uuid.uuid4())
+    equipment_type_id = str(uuid.uuid4())
+
+    await db.execute(
+        text("INSERT INTO headquarters (id, name, is_active) VALUES (:id, 'CRUD-Headquarter', TRUE)"),
+        {"id": headquarter_id},
+    )
+    await db.execute(
+        text("INSERT INTO services (id, name, headquarter_id, is_active) VALUES (:id, 'CRUD-Service', :hq, TRUE)"),
+        {"id": service_id, "hq": headquarter_id},
+    )
+    await db.execute(
+        text("INSERT INTO locations (id, name, headquarter_id, is_active) VALUES (:id, 'CRUD-Location', :hq, TRUE)"),
+        {"id": location_id, "hq": headquarter_id},
+    )
+    await db.execute(
+        text("INSERT INTO equipment_types (id, name, prefix, next_sequence, is_active) VALUES (:id, 'CRUD-Monitor', 'CRUD', 1, TRUE)"),
+        {"id": equipment_type_id},
+    )
+    await db.commit()
+
+    return headquarter_id, service_id, location_id, equipment_type_id
+
+
 async def _seed_equipment(db):
+    _, service_id, location_id, equipment_type_id = await _seed_catalogs(db)
+
     eq1 = await create_equipment(
         db,
         EquipmentCreate(
-            internal_code="INT-CRUD-001",
-            public_identifier="EQ-CRUD-001",
             name="Monitor multiparametrico",
-            equipment_type="Monitor",
+            equipment_type_id=equipment_type_id,
+            headquarter_id=(await db.execute(text("SELECT id FROM headquarters WHERE name = 'CRUD-Headquarter'"))).scalar_one(),
+            service_id=service_id,
+            location_id=location_id,
+            criticality="media",
+            operational_status="operativo",
+            ownership="propio",
             manufacturer="Philips",
             model="MX450",
         ),
@@ -69,10 +107,14 @@ async def _seed_equipment(db):
     eq2 = await create_equipment(
         db,
         EquipmentCreate(
-            internal_code="INT-CRUD-002",
-            public_identifier="EQ-CRUD-002",
             name="Bomba de infusion",
-            equipment_type="Bomba",
+            equipment_type_id=equipment_type_id,
+            headquarter_id=(await db.execute(text("SELECT id FROM headquarters WHERE name = 'CRUD-Headquarter'"))).scalar_one(),
+            service_id=service_id,
+            location_id=location_id,
+            criticality="alta",
+            operational_status="fuera_de_servicio",
+            ownership="propio",
             manufacturer="B Braun",
             is_active=False,
         ),
@@ -103,33 +145,57 @@ async def test_list_equipment_paginated_and_filtered(client, db):
 
 async def test_create_equipment(client, db):
     await _clean_equipment_test_data(db)
+    headquarter_id, service_id, location_id, equipment_type_id = await _seed_catalogs(db)
 
     payload = {
-        "internal_code": "INT-CRUD-003",
-        "public_identifier": "EQ-CRUD-003",
         "name": "Desfibrilador",
+        "equipment_type_id": equipment_type_id,
+        "headquarter_id": headquarter_id,
+        "service_id": service_id,
+        "location_name": "Urgencias, cubículo 2",
+        "criticality": "alta",
+        "operational_status": "operativo",
+        "ownership": "propio",
         "manufacturer": "Zoll",
     }
     response = await client.post("/api/equipment/", json=payload)
     assert response.status_code == 201
     equipment = response.json()
-    assert equipment["internal_code"] == "INT-CRUD-003"
-    assert equipment["public_identifier"] == "EQ-CRUD-003"
+    assert equipment["internal_code"].startswith("CRUD-")
+    assert equipment["public_identifier"].startswith("EQ-")
     assert equipment["name"] == "Desfibrilador"
     assert equipment["is_active"] is True
+    assert equipment["location_name"] == "Urgencias, cubículo 2"
+    catalog_location = await db.execute(
+        text("SELECT COUNT(*) FROM locations WHERE name = 'Urgencias, cubículo 2'")
+    )
+    assert catalog_location.scalar_one() == 0
 
 
-async def test_create_equipment_duplicate_public_identifier(client, db):
+async def test_create_equipment_validates_relationships(client, db):
     await _clean_equipment_test_data(db)
-    await _seed_equipment(db)
+    headquarter_id, service_id, location_id, equipment_type_id = await _seed_catalogs(db)
+
+    # Servicio que no pertenece a la sede
+    other_hq = str(uuid.uuid4())
+    await db.execute(
+        text("INSERT INTO headquarters (id, name, is_active) VALUES (:id, 'CRUD-Other', TRUE)"),
+        {"id": other_hq},
+    )
+    await db.commit()
 
     payload = {
-        "internal_code": "INT-CRUD-DUP",
-        "public_identifier": "EQ-CRUD-001",
-        "name": "Duplicado",
+        "name": "Equipo mala sede",
+        "equipment_type_id": equipment_type_id,
+        "headquarter_id": other_hq,
+        "service_id": service_id,
+        "location_id": location_id,
+        "criticality": "media",
+        "operational_status": "operativo",
+        "ownership": "propio",
     }
     response = await client.post("/api/equipment/", json=payload)
-    assert response.status_code == 409
+    assert response.status_code == 400
 
 
 async def test_get_equipment_detail(client, db):
@@ -141,6 +207,7 @@ async def test_get_equipment_detail(client, db):
     equipment = response.json()
     assert equipment["id"] == eq1.id
     assert equipment["name"] == "Monitor multiparametrico"
+    assert equipment["service"]["name"] == "CRUD-Service"
 
 
 async def test_get_equipment_not_found(client, db):

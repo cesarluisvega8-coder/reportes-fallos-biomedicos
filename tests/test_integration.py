@@ -37,8 +37,24 @@ async def _clean_test_data(db):
     await db.execute(text("DELETE FROM equipment WHERE public_identifier LIKE 'EQ-TEST-%'"))
     await db.execute(text(f"DELETE FROM locations WHERE name LIKE 'LOC-TEST-%'"))
     await db.execute(text(f"DELETE FROM services WHERE name LIKE 'SVC-TEST-%'"))
+    await db.execute(text(f"DELETE FROM equipment_types WHERE prefix LIKE 'TEST%'"))
+    await db.execute(text(f"DELETE FROM headquarters WHERE name LIKE 'HQ-TEST-%'"))
     await db.execute(text(f"DELETE FROM app_users WHERE phone_number LIKE ANY(ARRAY[{placeholders}])"))
     await db.commit()
+
+
+async def _seed_test_catalogs(db):
+    """Crea sede, tipo y devuelve sus IDs."""
+    headquarter_id = str(uuid.uuid4())
+    equipment_type_id = str(uuid.uuid4())
+    await db.execute(text(
+        "INSERT INTO headquarters (id, name, is_active) VALUES (:id, 'HQ-TEST-Principal', TRUE)"
+    ), {"id": headquarter_id})
+    await db.execute(text(
+        "INSERT INTO equipment_types (id, name, prefix, next_sequence, is_active) VALUES (:id, 'TEST-Equipo', 'TEST', 1, TRUE)"
+    ), {"id": equipment_type_id})
+    await db.commit()
+    return headquarter_id, equipment_type_id
 
 
 async def test_complete_direct_report_flow(db):
@@ -106,20 +122,22 @@ async def test_qr_report_with_assignment(db):
     phone = TEST_PHONE_PREFIXES[1]
     await _clean_test_data(db)
 
+    headquarter_id, equipment_type_id = await _seed_test_catalogs(db)
     service_id = str(uuid.uuid4())
     location_id = str(uuid.uuid4())
     equipment_id = str(uuid.uuid4())
 
     await db.execute(text(
-        "INSERT INTO services (id, name, is_active) VALUES (:id, 'SVC-TEST-Urgencias', TRUE)"
-    ), {"id": service_id})
+        "INSERT INTO services (id, name, headquarter_id, is_active) VALUES (:id, 'SVC-TEST-Urgencias', :hq, TRUE)"
+    ), {"id": service_id, "hq": headquarter_id})
     await db.execute(text(
-        "INSERT INTO locations (id, name, is_active) VALUES (:id, 'LOC-TEST-Triage', TRUE)"
-    ), {"id": location_id})
+        "INSERT INTO locations (id, name, headquarter_id, is_active) VALUES (:id, 'LOC-TEST-Triage', :hq, TRUE)"
+    ), {"id": location_id, "hq": headquarter_id})
     await db.execute(text(
-        "INSERT INTO equipment (id, internal_code, public_identifier, name, is_active) "
-        "VALUES (:id, 'INT-TEST', 'EQ-TEST-001', 'Bomba de infusion', TRUE)"
-    ), {"id": equipment_id})
+        "INSERT INTO equipment (id, internal_code, public_identifier, name, equipment_type_id, equipment_type_name, "
+        "headquarter_id, service_id, location_id, criticality, operational_status, ownership, is_active) "
+         "VALUES (:id, 'INT-001', 'EQ-TEST-001', 'Bomba de infusion', :et, 'TEST-Equipo', :hq, :svc, :loc, 'media', 'operativo', 'propio', TRUE)"
+    ), {"id": equipment_id, "et": equipment_type_id, "hq": headquarter_id, "svc": service_id, "loc": location_id})
     await db.execute(text(
         "INSERT INTO equipment_assignments (id, equipment_id, service_id, location_id, started_at) "
         "VALUES (:id, :eq_id, :svc_id, :loc_id, NOW())"
@@ -137,7 +155,7 @@ async def test_qr_report_with_assignment(db):
     user.position = "Enfermero"
     await db.commit()
 
-    r = await _handle_qr(db, phone, "REPORTE_EQ:EQ-TEST-001")
+    r = await _handle_qr(db, phone, "INT-001")
     assert "bomba de infusion" in r["text"].lower()
     # Con asignacion completa, debe iniciar en descripcion
     assert "describa" in r["text"].lower()
@@ -175,11 +193,23 @@ async def test_qr_report_without_assignment(db):
     phone = TEST_PHONE_PREFIXES[2]
     await _clean_test_data(db)
 
+    headquarter_id, equipment_type_id = await _seed_test_catalogs(db)
+    service_id = str(uuid.uuid4())
+    location_id = str(uuid.uuid4())
     equipment_id = str(uuid.uuid4())
+
+    # El equipo tiene servicio/ubicación directamente en su registro
     await db.execute(text(
-        "INSERT INTO equipment (id, internal_code, public_identifier, name, is_active) "
-        "VALUES (:id, 'INT-TEST', 'EQ-TEST-002', 'Monitor multiparametrico', TRUE)"
-    ), {"id": equipment_id})
+        "INSERT INTO services (id, name, headquarter_id, is_active) VALUES (:id, 'SVC-TEST-UCI', :hq, TRUE)"
+    ), {"id": service_id, "hq": headquarter_id})
+    await db.execute(text(
+        "INSERT INTO locations (id, name, headquarter_id, is_active) VALUES (:id, 'LOC-TEST-Piso 4', :hq, TRUE)"
+    ), {"id": location_id, "hq": headquarter_id})
+    await db.execute(text(
+        "INSERT INTO equipment (id, internal_code, public_identifier, name, equipment_type_id, equipment_type_name, "
+        "headquarter_id, service_id, location_id, criticality, operational_status, ownership, is_active) "
+        "VALUES (:id, 'INT-002', 'EQ-TEST-002', 'Monitor multiparametrico', :et, 'TEST-Equipo', :hq, :svc, :loc, 'media', 'operativo', 'propio', TRUE)"
+    ), {"id": equipment_id, "et": equipment_type_id, "hq": headquarter_id, "svc": service_id, "loc": location_id})
     await db.commit()
 
     from services.user_service import get_or_create_user
@@ -188,16 +218,9 @@ async def test_qr_report_without_assignment(db):
     user.position = "Tecnico"
     await db.commit()
 
-    r = await _handle_qr(db, phone, "REPORTE_EQ:EQ-TEST-002")
+    r = await _handle_qr(db, phone, "INT-002")
     assert "monitor multiparametrico" in r["text"].lower()
-    # Sin asignacion, debe pedir servicio
-    assert "servicio" in r["text"].lower()
-
-    r = await process_message(db, phone, "UCI")
-    assert "encuentra ubicado" in r["text"].lower()
-
-    # El equipo ya esta identificado, asi que despues de ubicacion salta a descripcion
-    r = await process_message(db, phone, "Piso 3")
+    # Con servicio y ubicación en el equipo, salta directamente a la descripción
     assert "describa" in r["text"].lower()
 
 
@@ -205,15 +228,24 @@ async def test_qr_report_with_partial_assignment_only_asks_for_missing_location(
     phone = TEST_PHONE_PREFIXES[3]
     await _clean_test_data(db)
 
+    headquarter_id, equipment_type_id = await _seed_test_catalogs(db)
     service_id = str(uuid.uuid4())
+    location_id = str(uuid.uuid4())
     equipment_id = str(uuid.uuid4())
+
     await db.execute(text(
-        "INSERT INTO services (id, name, is_active) VALUES (:id, 'SVC-TEST-Urgencias', TRUE)"
-    ), {"id": service_id})
+        "INSERT INTO services (id, name, headquarter_id, is_active) VALUES (:id, 'SVC-TEST-Urgencias', :hq, TRUE)"
+    ), {"id": service_id, "hq": headquarter_id})
     await db.execute(text(
-        "INSERT INTO equipment (id, internal_code, public_identifier, name, is_active) "
-        "VALUES (:id, 'INT-TEST', 'EQ-TEST-003', 'Desfibrilador de prueba', TRUE)"
-    ), {"id": equipment_id})
+        "INSERT INTO locations (id, name, headquarter_id, is_active) VALUES (:id, 'LOC-TEST-Triage', :hq, TRUE)"
+    ), {"id": location_id, "hq": headquarter_id})
+    await db.execute(text(
+        "INSERT INTO equipment (id, internal_code, public_identifier, name, equipment_type_id, equipment_type_name, "
+        "headquarter_id, service_id, location_id, criticality, operational_status, ownership, is_active) "
+        "VALUES (:id, 'INT-003', 'EQ-TEST-003', 'Desfibrilador de prueba', :et, 'TEST-Equipo', :hq, :svc, :loc, 'media', 'operativo', 'propio', TRUE)"
+    ), {"id": equipment_id, "et": equipment_type_id, "hq": headquarter_id, "svc": service_id, "loc": location_id})
+    # La asignación histórica puede tener ubicación nula, pero el equipo
+    # tiene ubicación directa, por lo que el flujo salta a la descripción.
     await db.execute(text(
         "INSERT INTO equipment_assignments (id, equipment_id, service_id, location_id, started_at) "
         "VALUES (:id, :eq_id, :svc_id, NULL, NOW())"
@@ -226,11 +258,8 @@ async def test_qr_report_with_partial_assignment_only_asks_for_missing_location(
     user.position = "Enfermera"
     await db.commit()
 
-    response = await _handle_qr(db, phone, "REPORTE_EQ:EQ-TEST-003")
+    response = await _handle_qr(db, phone, "INT-003")
     assert "servicio: svc-test-urgencias" in response["text"].lower()
-    assert "dónde se encuentra ubicado" in response["text"].lower()
-
-    response = await process_message(db, phone, "Triage")
     assert "describa" in response["text"].lower()
 
 
@@ -238,31 +267,33 @@ async def test_new_reporter_profile_is_saved_after_qr_registration(db):
     phone = TEST_PHONE_PREFIXES[4]
     await _clean_test_data(db)
 
+    headquarter_id, equipment_type_id = await _seed_test_catalogs(db)
     service_id = str(uuid.uuid4())
     location_id = str(uuid.uuid4())
     equipment_id = str(uuid.uuid4())
     await db.execute(text(
-        "INSERT INTO services (id, name, is_active) VALUES (:id, 'SVC-TEST-Urgencias', TRUE)"
-    ), {"id": service_id})
+        "INSERT INTO services (id, name, headquarter_id, is_active) VALUES (:id, 'SVC-TEST-Urgencias', :hq, TRUE)"
+    ), {"id": service_id, "hq": headquarter_id})
     await db.execute(text(
-        "INSERT INTO locations (id, name, is_active) VALUES (:id, 'LOC-TEST-Triage', TRUE)"
-    ), {"id": location_id})
+        "INSERT INTO locations (id, name, headquarter_id, is_active) VALUES (:id, 'LOC-TEST-Triage', :hq, TRUE)"
+    ), {"id": location_id, "hq": headquarter_id})
     await db.execute(text(
-        "INSERT INTO equipment (id, internal_code, public_identifier, name, is_active) "
-        "VALUES (:id, 'INT-TEST', 'EQ-TEST-004', 'Desfibrilador de prueba', TRUE)"
-    ), {"id": equipment_id})
+        "INSERT INTO equipment (id, internal_code, public_identifier, name, equipment_type_id, equipment_type_name, "
+        "headquarter_id, service_id, location_id, criticality, operational_status, ownership, is_active) "
+        "VALUES (:id, 'INT-004', 'EQ-TEST-004', 'Desfibrilador de prueba', :et, 'TEST-Equipo', :hq, :svc, :loc, 'media', 'operativo', 'propio', TRUE)"
+    ), {"id": equipment_id, "et": equipment_type_id, "hq": headquarter_id, "svc": service_id, "loc": location_id})
     await db.execute(text(
         "INSERT INTO equipment_assignments (id, equipment_id, service_id, location_id, started_at) "
         "VALUES (:id, :eq_id, :svc_id, :loc_id, NOW())"
     ), {"id": str(uuid.uuid4()), "eq_id": equipment_id, "svc_id": service_id, "loc_id": location_id})
     await db.commit()
 
-    response = await _handle_qr(db, phone, "REPORTE_EQ:EQ-TEST-004")
+    response = await _handle_qr(db, phone, "INT-004")
     assert "nombre completo" in response["text"].lower()
-    assert "equipo identificado" not in response["text"].lower()
+    assert "equipo identificado" in response["text"].lower()
     await process_message(db, phone, "Ana Perez")
     response = await process_message(db, phone, "Enfermera")
-    assert "equipo identificado" in response["text"].lower()
+    assert "equipo identificado" not in response["text"].lower()
     assert "describa" in response["text"].lower()
 
     result = await db.execute(select(AppUser).where(AppUser.phone_number == phone))

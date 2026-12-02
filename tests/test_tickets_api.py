@@ -10,6 +10,8 @@ from app.main import app
 from core.auth import CurrentUser, get_current_user
 from core.database import get_db
 from models.equipment import Equipment
+from models.equipment_type import EquipmentType
+from models.headquarter import Headquarter
 from models.location import Location
 from models.service import Service
 from models.ticket import Ticket
@@ -89,15 +91,17 @@ async def _clean_ticket_test_data(db):
     await db.execute(
         text(
             f"DELETE FROM equipment_assignments WHERE equipment_id IN ("
-            f"SELECT id FROM equipment WHERE public_identifier LIKE 'EQ-TICKET-%'"
+            f"SELECT id FROM equipment WHERE internal_code LIKE 'TICKET-%' OR public_identifier LIKE 'EQ-TICKET-%'"
             f")"
         )
     )
     await db.execute(
-        text("DELETE FROM equipment WHERE public_identifier LIKE 'EQ-TICKET-%'")
+        text("DELETE FROM equipment WHERE internal_code LIKE 'TICKET-%' OR public_identifier LIKE 'EQ-TICKET-%'")
     )
     await db.execute(text("DELETE FROM locations WHERE name LIKE 'LOC-TICKET-%'"))
     await db.execute(text("DELETE FROM services WHERE name LIKE 'SVC-TICKET-%'"))
+    await db.execute(text("DELETE FROM equipment_types WHERE prefix LIKE 'TICKET%'"))
+    await db.execute(text("DELETE FROM headquarters WHERE name LIKE 'HQ-TICKET-%'"))
     await db.execute(
         text(
             f"DELETE FROM app_users WHERE phone_number LIKE ANY(ARRAY[{prefixes}])"
@@ -107,10 +111,12 @@ async def _clean_ticket_test_data(db):
 
 
 async def _seed_ticket_data(db):
-    """Crea un usuario, servicio, ubicacion, equipo y dos tickets de prueba."""
+    """Crea un usuario, sede, servicio, ubicacion, tipo y equipo, y dos tickets de prueba."""
     user_id = str(uuid.uuid4())
+    headquarter_id = str(uuid.uuid4())
     service_id = str(uuid.uuid4())
     location_id = str(uuid.uuid4())
+    equipment_type_id = str(uuid.uuid4())
     equipment_id = str(uuid.uuid4())
 
     user = AppUser(
@@ -119,16 +125,28 @@ async def _seed_ticket_data(db):
         full_name="Ticket Tester",
         position="Medico",
     )
-    service = Service(id=service_id, name="SVC-TICKET-UCI")
-    location = Location(id=location_id, name="LOC-TICKET-Piso 5")
+    headquarter = Headquarter(id=headquarter_id, name="HQ-TICKET-Principal")
+    service = Service(id=service_id, name="SVC-TICKET-UCI", headquarter_id=headquarter_id)
+    location = Location(id=location_id, name="LOC-TICKET-Piso 5", headquarter_id=headquarter_id)
+    equipment_type = EquipmentType(
+        id=equipment_type_id, name="TICKET-Ventilador", prefix="TICKET", next_sequence=1
+    )
     equipment = Equipment(
         id=equipment_id,
-        internal_code="INT-TICKET-001",
+        internal_code="TICKET-001",
         public_identifier="EQ-TICKET-001",
         name="Ventilador de prueba",
+        equipment_type_id=equipment_type_id,
+        equipment_type_name="TICKET-Ventilador",
+        headquarter_id=headquarter_id,
+        service_id=service_id,
+        location_id=location_id,
+        criticality="alta",
+        operational_status="operativo",
+        ownership="propio",
     )
 
-    db.add_all([user, service, location, equipment])
+    db.add_all([user, headquarter, service, location, equipment_type, equipment])
     await db.commit()
 
     ticket_open = await create_ticket(
@@ -258,7 +276,7 @@ async def test_update_ticket_status_and_priority(client, db):
     assert ticket["technical_diagnosis"] == "Requiere cambio de sensor"
 
 
-async def test_close_ticket_sets_closed_at_and_response_time(client, db):
+async def test_accept_ticket_sets_response_time(client, db):
     await _clean_ticket_test_data(db)
     ids = await _seed_ticket_data(db)
 
@@ -268,28 +286,34 @@ async def test_close_ticket_sets_closed_at_and_response_time(client, db):
     ticket.created_at = datetime.now(timezone.utc) - timedelta(hours=4)
     await db.commit()
 
-    response = await client.patch(
-        f"/api/tickets/{ids['ticket_open_id']}",
-        json={"status": "CERRADO"},
+    response = await client.post(
+        f"/api/tickets/{ids['ticket_open_id']}/accept",
+        json={"order_type": "corrective"},
     )
+    assert response.status_code == 201
+    order = response.json()
+    assert order["ticket_id"] == ids["ticket_open_id"]
+
+    response = await client.get(f"/api/tickets/{ids['ticket_open_id']}")
     assert response.status_code == 200
     ticket = response.json()
-    assert ticket["status"] == "CERRADO"
-    assert ticket["closed_at"] is not None
+    assert ticket["status"] == "EN_PROGRESO"
+    assert ticket["accepted_at"] is not None
     assert ticket["response_time_hours"] is not None
     assert ticket["response_time_hours"] >= 4.0
 
 
-async def test_create_service_order_from_ticket(client, db):
+async def test_accept_ticket_creates_service_order(client, db):
     await _clean_ticket_test_data(db)
     ids = await _seed_ticket_data(db)
 
     response = await client.post(
-        f"/api/tickets/{ids['ticket_open_id']}/service-orders",
+        f"/api/tickets/{ids['ticket_open_id']}/accept",
         json={
             "order_type": "corrective",
-            "status": "pending",
-            "tasks": [{"description": "Revisar modulo de presion", "order_index": 1}],
+            "priority": "MEDIA",
+            "assigned_to": None,
+            "set_equipment_out_of_service": False,
         },
     )
     assert response.status_code == 201
@@ -298,7 +322,9 @@ async def test_create_service_order_from_ticket(client, db):
     assert order["ticket_id"] == ids["ticket_open_id"]
     assert order["equipment_id"] == ids["equipment_id"]
     assert order["source"] == "ticket"
-    assert len(order["tasks"]) == 1
+    assert order["priority"] == "MEDIA"
+    assert order["status"] == "pending"
+    assert order["started_at"] is None
 
     # El ticket debe haber pasado a EN_PROGRESO
     response = await client.get(f"/api/tickets/{ids['ticket_open_id']}")
@@ -311,18 +337,56 @@ async def test_create_service_order_from_ticket(client, db):
     data = response.json()
     assert data["total"] == 1
     assert data["items"][0]["id"] == order["id"]
+    assert data["items"][0]["ticket"]["ticket_number"] == order["ticket"]["ticket_number"]
+    assert data["items"][0]["ticket"]["description"] == "Fallo de presion en ventilador"
+    assert data["items"][0]["ticket"]["created_at"]
+    assert data["items"][0]["ticket"]["service"]["name"] == "SVC-TICKET-UCI"
+    assert data["items"][0]["ticket"]["reporter"]["full_name"] == "Ticket Tester"
+
+    active_orders = await client.get("/api/equipment-file/service-orders?status=pending")
+    assert active_orders.status_code == 200
+    listed_order = next(
+        item for item in active_orders.json()["items"] if item["id"] == order["id"]
+    )
+    assert listed_order["ticket"]["service"]["name"] == "SVC-TICKET-UCI"
+    assert listed_order["ticket"]["reporter"]["full_name"] == "Ticket Tester"
 
 
-async def test_create_service_order_from_ticket_rejects_mismatched_equipment(client, db):
+async def test_pending_service_order_can_save_triage_before_start(client, db):
     await _clean_ticket_test_data(db)
     ids = await _seed_ticket_data(db)
 
-    other_equipment_id = str(uuid.uuid4())
-    response = await client.post(
-        f"/api/tickets/{ids['ticket_open_id']}/service-orders",
-        json={
-            "order_type": "corrective",
-            "equipment_id": other_equipment_id,
-        },
+    accepted = await client.post(
+        f"/api/tickets/{ids['ticket_open_id']}/accept",
+        json={"order_type": "corrective", "priority": "MEDIA"},
     )
-    assert response.status_code == 400
+    assert accepted.status_code == 201
+    order = accepted.json()
+    assert order["status"] == "pending"
+    assert order["started_at"] is None
+
+    saved = await client.patch(
+        f"/api/equipment-file/service-orders/{order['id']}",
+        json={"priority": "ALTA"},
+    )
+    assert saved.status_code == 200
+    assert saved.json()["priority"] == "ALTA"
+    assert saved.json()["status"] == "pending"
+    assert saved.json()["started_at"] is None
+
+
+async def test_reject_ticket_records_reason(client, db):
+    await _clean_ticket_test_data(db)
+    ids = await _seed_ticket_data(db)
+
+    response = await client.post(
+        f"/api/tickets/{ids['ticket_open_id']}/reject",
+        json={"reason": "sin_falla", "notes": "El equipo funciona correctamente"},
+    )
+    assert response.status_code == 200
+    ticket = response.json()
+    assert ticket["status"] == "RECHAZADO"
+    assert ticket["rejection_reason"] == "sin_falla"
+    assert ticket["rejection_notes"] == "El equipo funciona correctamente"
+    assert ticket["rejected_at"] is not None
+    assert ticket["response_time_hours"] is not None
